@@ -1,0 +1,276 @@
+package com.jadoonstudio.x.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jadoonstudio.x.StudioViewModel
+import com.jadoonstudio.x.core.Clip
+import com.jadoonstudio.x.core.ClipKind
+import kotlin.math.roundToLong
+
+private val TRACK_H = 52.dp
+private val HEADER_W = 96.dp
+
+private fun clipColor(kind: ClipKind): Color = when (kind) {
+    ClipKind.VIDEO -> XCyan
+    ClipKind.AUDIO -> XOrange
+    ClipKind.TEXT -> XGreen
+    ClipKind.SHAPE -> Color(0xFFA78BFA)
+    ClipKind.IMAGE -> Color(0xFF60A5FA)
+}
+
+/**
+ * Multi-track timeline. Every gesture dispatches commands: drag = clip.move,
+ * edge handles = clip.trim / clip.resize, pinch = view.zoom, ruler scrub =
+ * playhead.seek. A whole gesture is ONE undo step (beginBatch/endBatch).
+ */
+@Composable
+fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
+    val state by vm.editorState.collectAsState()
+    val project = state.project
+    val zoom = state.timelineZoom
+    val pxPerMs = 0.06f * zoom
+    val density = LocalDensity.current.density
+    val scroll = rememberScrollState()
+    val contentW = ((maxOf(project.durationMs, 30_000L) + 10_000L) * pxPerMs / density).dp
+
+    // Keep the playhead in view while playing.
+    LaunchedEffect(state.playheadMs, state.playing) {
+        if (state.playing) {
+            val x = (state.playheadMs * pxPerMs).toInt()
+            if (x < scroll.value || x > scroll.value + scroll.viewportSize * 0.85f) {
+                scroll.scrollTo((x - scroll.viewportSize * 0.3f).toInt().coerceAtLeast(0))
+            }
+        }
+    }
+
+    Row(modifier.fillMaxWidth().background(XSurface)) {
+        // Track headers
+        Column(Modifier.width(HEADER_W)) {
+            Box(Modifier.height(24.dp))
+            project.tracks.forEach { track ->
+                Row(
+                    Modifier.height(TRACK_H).fillMaxWidth().padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        track.name,
+                        Modifier.weight(1f),
+                        color = if (track.isAudio) XOrange else XText,
+                        fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Icon(
+                        if (track.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                        contentDescription = "Toggle visibility",
+                        tint = if (track.visible) XMuted else XRed,
+                        modifier = Modifier.size(16.dp).pointerInput(track.id) {
+                            detectTapGestures { vm.execute("track.toggle id=${track.id}") }
+                        }
+                    )
+                    Icon(
+                        if (track.locked) Icons.Default.Lock else Icons.Default.LockOpen,
+                        contentDescription = "Lock track",
+                        tint = if (track.locked) XOrange else XMuted,
+                        modifier = Modifier.size(16.dp).padding(start = 2.dp).pointerInput(track.id) {
+                            detectTapGestures { vm.execute("track.lock id=${track.id}") }
+                        }
+                    )
+                }
+            }
+        }
+        // Scrollable tracks + ruler + playhead
+        Box(Modifier.weight(1f).horizontalScroll(scroll)) {
+            Column(
+                Modifier.width(contentW).pointerInput(zoom) {
+                    detectTransformGestures { _, _, zoomChange, _ ->
+                        if (zoomChange != 1f) vm.execute("view.zoom v=${(zoom * zoomChange).coerceIn(0.2f, 8f)}")
+                    }
+                }
+            ) {
+                // Ruler (scrub)
+                Box(
+                    Modifier.height(24.dp).fillMaxWidth().background(XSurface2).pointerInput(pxPerMs) {
+                        fun seek(x: Float) = vm.execute("playhead.seek ms=${(x / pxPerMs).roundToLong().coerceAtLeast(0L)}")
+                        detectTapGestures { seek(it.x) }
+                    }.pointerInput(pxPerMs) {
+                        detectHorizontalDragGestures { change, _ ->
+                            vm.execute("playhead.seek ms=${(change.position.x / pxPerMs).roundToLong().coerceAtLeast(0L)}")
+                        }
+                    }
+                ) {
+                    val seconds = (contentW.value * density / (pxPerMs * 1000)).toInt()
+                    val step = if (zoom < 0.6f) 5 else 1
+                    for (s in 0..seconds step step) {
+                        Text(
+                            "${s}s",
+                            Modifier.offset(x = (s * 1000 * pxPerMs / density).dp),
+                            color = XMuted, fontSize = 9.sp
+                        )
+                    }
+                }
+                project.tracks.forEach { track ->
+                    Box(Modifier.height(TRACK_H).fillMaxWidth().padding(vertical = 3.dp)) {
+                        project.clipsOn(track.id).forEach { clip ->
+                            ClipBlock(vm, clip, pxPerMs, track.locked, state.selectedClipId == clip.id)
+                        }
+                    }
+                }
+            }
+            // Playhead line
+            Box(
+                Modifier
+                    .offset(x = (state.playheadMs * pxPerMs / density).dp)
+                    .width(2.dp)
+                    .fillMaxHeight()
+                    .background(XOrange)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClipBlock(vm: StudioViewModel, clip: Clip, pxPerMs: Float, locked: Boolean, selected: Boolean) {
+    val density = LocalDensity.current.density
+    val color = clipColor(clip.kind)
+    var menu by remember { mutableStateOf(false) }
+    var dragStart by remember { mutableStateOf(0L) }
+    var dragTotal by remember { mutableStateOf(0f) }
+    var srcStart by remember { mutableStateOf(0L) }
+    var srcDur by remember { mutableStateOf(0L) }
+    var origDur by remember { mutableStateOf(0L) }
+
+    Box(
+        Modifier
+            .offset(x = (clip.startMs * pxPerMs / density).dp)
+            .width(((clip.durationMs * pxPerMs / density).coerceAtLeast(14f)).dp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(8.dp))
+            .background(color.copy(alpha = if (selected) 0.34f else 0.16f))
+            .border(if (selected) 2.dp else 1.dp, if (selected) color else color.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+            .pointerInput(clip.id, pxPerMs, locked) {
+                detectTapGestures(
+                    onTap = { vm.execute("clip.select id=${clip.id}") },
+                    onLongPress = { vm.execute("clip.select id=${clip.id}"); menu = true }
+                )
+            }
+            .pointerInput(clip.id, pxPerMs, locked) {
+                if (locked) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        vm.execute("clip.select id=${clip.id}")
+                        vm.engine.beginBatch()
+                        dragStart = clip.startMs
+                        dragTotal = 0f
+                    },
+                    onDragEnd = { vm.engine.endBatch() },
+                    onDragCancel = { vm.engine.endBatch() }
+                ) { _, amount ->
+                    dragTotal += amount
+                    val newStart = (dragStart + (dragTotal / pxPerMs).roundToLong()).coerceAtLeast(0L)
+                    vm.execute("clip.move id=${clip.id} start=$newStart")
+                }
+            }
+    ) {
+        Text(
+            clip.name,
+            Modifier.padding(horizontal = 12.dp, vertical = 4.dp).align(Alignment.CenterStart),
+            color = XText, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+        if (selected && !locked) {
+            // Left trim handle
+            Box(
+                Modifier.width(10.dp).fillMaxHeight().align(Alignment.CenterStart)
+                    .background(color.copy(alpha = 0.8f))
+                    .pointerInput(clip.id, pxPerMs) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                vm.engine.beginBatch()
+                                dragStart = clip.startMs; dragTotal = 0f
+                                srcStart = clip.sourceOffsetMs
+                                srcDur = (clip.durationMs * clip.speed).roundToLong()
+                                origDur = clip.durationMs
+                            },
+                            onDragEnd = { vm.engine.endBatch() },
+                            onDragCancel = { vm.engine.endBatch() }
+                        ) { _, amount ->
+                            dragTotal += amount
+                            val d = (dragTotal / pxPerMs).roundToLong()
+                                .coerceIn(-dragStart, (origDur - 200L).coerceAtLeast(0L))
+                            val newStart = dragStart + d
+                            val newSrc = (srcStart + (d * clip.speed).roundToLong()).coerceAtLeast(0L)
+                            vm.executeBatch(
+                                listOf(
+                                    "clip.move id=${clip.id} start=$newStart",
+                                    "clip.trim id=${clip.id} start=$newSrc end=${srcStart + srcDur}"
+                                ),
+                                "trim"
+                            )
+                        }
+                    }
+            )
+            // Right trim handle
+            Box(
+                Modifier.width(10.dp).fillMaxHeight().align(Alignment.CenterEnd)
+                    .background(color.copy(alpha = 0.8f))
+                    .pointerInput(clip.id, pxPerMs) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { vm.engine.beginBatch(); srcDur = clip.durationMs; dragTotal = 0f },
+                            onDragEnd = { vm.engine.endBatch() },
+                            onDragCancel = { vm.engine.endBatch() }
+                        ) { _, amount ->
+                            dragTotal += amount
+                            val newDur = (srcDur + (dragTotal / pxPerMs).roundToLong()).coerceAtLeast(200L)
+                            vm.execute("clip.resize id=${clip.id} dur=$newDur")
+                        }
+                    }
+            )
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = XSurface2) {
+            DropdownMenuItem(text = { Text("Split at playhead", color = XText) }, onClick = { menu = false; vm.execute("clip.split id=${clip.id}") })
+            DropdownMenuItem(text = { Text("Duplicate", color = XText) }, onClick = { menu = false; vm.execute("clip.duplicate id=${clip.id}") })
+            DropdownMenuItem(text = { Text("Delete", color = XRed) }, onClick = { menu = false; vm.execute("clip.delete id=${clip.id}") })
+        }
+    }
+}

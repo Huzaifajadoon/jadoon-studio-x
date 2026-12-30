@@ -1,0 +1,164 @@
+package com.jadoonstudio.x.ui
+
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.jadoonstudio.x.StudioViewModel
+import com.jadoonstudio.x.core.ClipKind
+import com.jadoonstudio.x.core.interpolate
+import com.jadoonstudio.x.media.MediaProbe
+import com.jadoonstudio.x.media.OverlayBitmaps
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Live preview: ExoPlayer renders the active video clip WITH the same GPU
+ * effects used in export; Compose draws text/shape/image overlays with the
+ * same keyframe interpolation. Tap the stage to play/pause.
+ */
+@Composable
+fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
+    val state by vm.editorState.collectAsState()
+    val project = state.project
+    val ms = state.playheadMs
+    val density = LocalDensity.current.density
+
+    Box(
+        modifier
+            .fillMaxWidth()
+            .aspectRatio(project.ratioW.toFloat() / project.ratioH)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.Black)
+            .clickable { vm.execute("toggle") }
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    useController = false
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    player = vm.preview.videoPlayer
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+        var stageSize by remember { mutableStateOf(IntSize.Zero) }
+        Box(Modifier.fillMaxSize().onSizeChanged { stageSize = it }) {
+            val order = project.tracks.withIndex().associate { (i, t) -> t.id to i }
+            project.clips
+                .filter {
+                    it.kind in setOf(ClipKind.TEXT, ClipKind.SHAPE, ClipKind.IMAGE) &&
+                        ms >= it.startMs && ms < it.endMs &&
+                        project.track(it.trackId)?.visible != false
+                }
+                .sortedWith(compareBy({ order[it.trackId] ?: 0 }, { it.startMs }))
+                .forEach { clip ->
+                    val xf = interpolate(clip, (ms - clip.startMs) / 1000f)
+                    val layer = Modifier
+                        .align(Alignment.Center)
+                        .graphicsLayer {
+                            translationX = xf.x * stageSize.width
+                            translationY = xf.y * stageSize.height
+                            scaleX = xf.scale
+                            scaleY = xf.scale
+                            rotationZ = xf.rotation
+                            alpha = xf.opacity.coerceIn(0f, 1f)
+                        }
+                    when (clip.kind) {
+                        ClipKind.TEXT -> {
+                            val fontPx = clip.fontSizeSp * stageSize.height / OverlayBitmaps.DESIGN_HEIGHT
+                            val sp = (fontPx / density).sp
+                            Box(
+                                layer
+                                    .then(
+                                        if (clip.bgColorHex.isNotBlank()) Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(parseComposeColor(clip.bgColorHex, Color.Black))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        else Modifier
+                                    )
+                            ) {
+                                Text(
+                                    clip.text,
+                                    color = parseComposeColor(clip.textColorHex, Color.White),
+                                    fontSize = sp,
+                                    fontWeight = if (clip.bold) FontWeight.Bold else FontWeight.Normal,
+                                    lineHeight = sp * 1.2f
+                                )
+                            }
+                        }
+                        ClipKind.SHAPE -> {
+                            Box(
+                                layer
+                                    .fillMaxWidth(0.4f)
+                                    .aspectRatio(0.4f * project.ratioW / (0.22f * project.ratioH))
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(parseComposeColor(clip.shapeColorHex, XCyan))
+                            )
+                        }
+                        ClipKind.IMAGE -> {
+                            val context = LocalContext.current
+                            var bmp by remember(clip.uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
+                            LaunchedEffect(clip.uri) {
+                                bmp = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        context.contentResolver.openInputStream(MediaProbe.uri(clip.uri!!))?.use {
+                                            BitmapFactory.decodeStream(it)
+                                        }
+                                    }.getOrNull()
+                                }
+                            }
+                            bmp?.let {
+                                androidx.compose.foundation.Image(
+                                    bitmap = it.asImageBitmap(),
+                                    contentDescription = clip.name,
+                                    modifier = layer.fillMaxWidth(0.5f)
+                                )
+                            }
+                        }
+                        else -> {}
+                    }
+                }
+        }
+        if (project.clips.isEmpty()) {
+            Text(
+                "Import media or add a title to begin",
+                Modifier.align(Alignment.Center),
+                color = XMuted, fontSize = 13.sp
+            )
+        }
+    }
+}
+
+fun parseComposeColor(hex: String, fallback: Color): Color =
+    if (hex.isBlank()) fallback
+    else runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(fallback)
