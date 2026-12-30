@@ -74,7 +74,10 @@ fun HubScreen(vm: StudioViewModel, onOpenStudio: () -> Unit, onSettings: () -> U
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Jadoon Studio X", color = XText, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text("Native editor · 66 commands · 14 agents · no login", color = XMuted, fontSize = 13.sp)
+                Text(
+                    "Native editor · ${com.jadoonstudio.x.core.CommandRegistry.specs.size} commands · ${com.jadoonstudio.x.agents.Agents.roles.size} agents · no login",
+                    color = XMuted, fontSize = 13.sp
+                )
             }
             IconAction(Icons.Default.Terminal, "Command palette", onClick = onPalette)
             IconAction(Icons.Default.Settings, "Settings", onClick = onSettings)

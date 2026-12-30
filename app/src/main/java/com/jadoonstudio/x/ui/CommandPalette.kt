@@ -46,7 +46,7 @@ import com.jadoonstudio.x.core.CommandParser
 import com.jadoonstudio.x.core.CommandRegistry
 
 /**
- * Ctrl+K palette: search all 66 commands, see args + examples, run them,
+ * Ctrl+K palette: search every registry command, see args + examples, run them,
  * or flip to natural-language mode. Full keyboard navigation (arrows/Enter).
  */
 @Composable
@@ -103,7 +103,7 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
             placeholder = {
                 Text(
                     if (nlMode) "e.g. make it cinematic, split at 5 seconds, add captions…"
-                    else "Search 66 commands… (type a full command to run it directly)",
+                    else "Search ${CommandRegistry.specs.size} commands… (type a full command to run it directly)",
                     color = XMuted, fontSize = 13.sp
                 )
             },
