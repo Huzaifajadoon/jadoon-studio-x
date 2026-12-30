@@ -1,0 +1,235 @@
+package com.jadoonstudio.x
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.jadoonstudio.x.agents.AgentPlan
+import com.jadoonstudio.x.agents.Crew
+import com.jadoonstudio.x.core.ClipKind
+import com.jadoonstudio.x.core.CmdResult
+import com.jadoonstudio.x.core.Cue
+import com.jadoonstudio.x.core.EditorState
+import com.jadoonstudio.x.core.Engine
+import com.jadoonstudio.x.core.EngineHost
+import com.jadoonstudio.x.core.MacroStore
+import com.jadoonstudio.x.core.Srt
+import com.jadoonstudio.x.data.MacroStoreImpl
+import com.jadoonstudio.x.data.ProjectStore
+import com.jadoonstudio.x.data.SettingsStore
+import com.jadoonstudio.x.media.ExportManager
+import com.jadoonstudio.x.media.FrameGrab
+import com.jadoonstudio.x.media.MediaProbe
+import com.jadoonstudio.x.media.MediaSaver
+import com.jadoonstudio.x.media.PreviewController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * The single EngineHost implementation: wires the pure engine to Android
+ * (players, storage, exporters, agents). Every UI control, palette entry,
+ * agent plan, deep link and broadcast funnels through [execute].
+ */
+class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
+
+    val settings = SettingsStore(app)
+    val projectStore = ProjectStore(app)
+    val macroStore = MacroStoreImpl(app)
+
+    val engine = Engine(this)
+    val preview = PreviewController(app, engine, viewModelScope)
+    val exporter = ExportManager(app, viewModelScope) { notify(it) }
+    val crew = Crew(
+        engine, viewModelScope,
+        settings = { settings.crewSettings() },
+        onPlan = { _plans.value = crew.plans() },
+        onNote = { notify(it) }
+    )
+
+    private val _editorState = MutableStateFlow(engine.state)
+    val editorState: StateFlow<EditorState> = _editorState
+
+    private val _notifications = MutableSharedFlow<String>(extraBufferCapacity = 32)
+    val notifications: SharedFlow<String> = _notifications
+
+    private val _lastResult = MutableStateFlow<CmdResult?>(null)
+    val lastResult: StateFlow<CmdResult?> = _lastResult
+
+    private val _plans = MutableStateFlow<List<AgentPlan>>(emptyList())
+    val plans: StateFlow<List<AgentPlan>> = _plans
+
+    private val _projectList = MutableStateFlow(projectStore.list())
+    val projectList: StateFlow<List<ProjectStore.Entry>> = _projectList
+
+    /** NL plan awaiting approval (substantial multi-command edits). */
+    private val _nlPlan = MutableStateFlow<List<String>?>(null)
+    val nlPlan: StateFlow<List<String>?> = _nlPlan
+
+    val exportState: StateFlow<ExportManager.State> = exporter.state
+
+    private val externalBridge: (String) -> Unit = { raw ->
+        val lines = raw.lines().filter { it.isNotBlank() }
+        val results = if (lines.size > 1) engine.executeBatch(lines, "external") else listOf(engine.execute(raw))
+        results.firstOrNull { !it.ok }?.let { notify("External: ${it.message}") }
+            ?: notify("External command applied (${lines.size})")
+    }
+
+    init {
+        engine.addListener { s ->
+            _editorState.value = s
+            preview.refresh()
+        }
+        XApp.attach(externalBridge)
+    }
+
+    /** THE entry point for UI / palette / keyboard / macros. */
+    fun execute(line: String): CmdResult {
+        val r = engine.execute(line)
+        _lastResult.value = r
+        if (!r.ok && r.message.isNotBlank()) notify(r.message)
+        return r
+    }
+
+    fun executeBatch(lines: List<String>, label: String = "batch"): List<CmdResult> =
+        engine.executeBatch(lines, label)
+
+    /** Free natural language: single simple commands run; big edits ask first. */
+    fun naturalLanguage(input: String) {
+        viewModelScope.launch {
+            val cmds = crew.nlCommands(input)
+            when {
+                cmds.isEmpty() -> notify(
+                    "Could not understand \"$input\" — try 'make it cinematic', 'split at 5s', 'add captions', or open the palette (Ctrl+K) to browse all 66 commands."
+                )
+                cmds.size == 1 -> execute(cmds[0])
+                else -> _nlPlan.value = cmds
+            }
+        }
+    }
+
+    fun approveNl() {
+        val cmds = _nlPlan.value ?: return
+        _nlPlan.value = null
+        executeBatch(cmds, "natural language")
+        notify("Applied ${cmds.size} commands (one undo step)")
+    }
+
+    fun rejectNl() {
+        _nlPlan.value = null
+        notify("Edit discarded")
+    }
+
+    /** SEND intent → Scriptwriter draft (plan, still needs approval). */
+    fun shareToScriptwriter(text: String) {
+        crew.run("scriptwriter", text)
+        notify("Shared text sent to Scriptwriter — review the plan in Agents")
+    }
+
+    fun refreshProjects() {
+        _projectList.value = projectStore.list()
+    }
+
+    // ---- EngineHost -------------------------------------------------------
+
+    override fun probeDurationMs(uri: String): Long = MediaProbe.durationMs(getApplication(), uri)
+    override fun probeKind(uri: String): ClipKind = MediaProbe.kind(getApplication(), uri)
+    override fun setPlaying(playing: Boolean) = preview.setPlaying(playing)
+    override fun requestSeek(ms: Long) = preview.seek(ms)
+
+    override fun exportVideo(height: Int, fps: Int) {
+        settings.exportHeight = height
+        settings.exportFps = fps
+        exporter.exportVideo(engine.state.project, height, fps)
+    }
+
+    override fun exportSrt() {
+        viewModelScope.launch {
+            val cues = engine.state.project.clips
+                .filter { it.name.startsWith("Caption") && it.text.isNotBlank() }
+                .sortedBy { it.startMs }
+                .mapIndexed { i, c -> Cue(i + 1, c.startMs, c.endMs, c.text) }
+            if (cues.isEmpty()) { notify("No captions to export — add captions first"); return@launch }
+            val saved = withContext(Dispatchers.IO) {
+                MediaSaver.saveText(getApplication(), Srt.serialize(cues), "${engine.state.project.name}.srt", "application/x-subrip")
+            }
+            notify("SRT saved ✓ ${saved.displayPath}")
+        }
+    }
+
+    override fun exportFrame(ms: Long) {
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                val bmp = FrameGrab.grab(getApplication(), engine.state.project, ms)
+                MediaSaver.savePng(getApplication(), bmp, "${engine.state.project.name}_frame_$ms.png")
+            }
+            notify("Frame saved ✓ ${saved.displayPath}")
+        }
+    }
+
+    override fun exportMeta() {
+        viewModelScope.launch {
+            val meta = engine.state.project.meta
+            if (meta.isEmpty()) { notify("No metadata yet — ask the Metadata agent"); return@launch }
+            val text = meta.entries.joinToString("\n\n") { "${it.key.uppercase()}\n${it.value}" }
+            val saved = withContext(Dispatchers.IO) {
+                MediaSaver.saveText(getApplication(), text, "${engine.state.project.name}_meta.txt")
+            }
+            notify("Metadata saved ✓ ${saved.displayPath}")
+        }
+    }
+
+    override fun saveProject(): String {
+        val id = projectStore.save(engine.state.project)
+        refreshProjects()
+        return "Saved '${engine.state.project.name}' (id ${id.take(8)})"
+    }
+
+    override fun loadProject(id: String): Boolean {
+        val full = projectStore.list().firstOrNull { it.id == id || it.id.startsWith(id) }?.id ?: id
+        val p = projectStore.load(full) ?: return false
+        engine.adoptProject(p)
+        return true
+    }
+
+    override fun deleteProject(id: String): Boolean {
+        val full = projectStore.list().firstOrNull { it.id == id || it.id.startsWith(id) }?.id ?: id
+        val ok = projectStore.delete(full)
+        refreshProjects()
+        return ok
+    }
+
+    override fun listProjects(): String {
+        val l = projectStore.list()
+        return if (l.isEmpty()) "No saved projects yet"
+        else l.joinToString("\n") { "${it.id.take(8)} — ${it.name} (${it.clips} clips)" }
+    }
+
+    override fun agentRun(role: String, intent: String) = crew.run(role, intent)
+    override fun agentAuto(intent: String) = crew.auto(intent)
+    override fun agentApprove(id: String) {
+        crew.approve(id)
+        _plans.value = crew.plans()
+    }
+    override fun agentReject(id: String) {
+        crew.reject(id)
+        _plans.value = crew.plans()
+    }
+    override fun agentList(): String = crew.list()
+
+    override fun notify(msg: String) {
+        _notifications.tryEmit(msg)
+    }
+
+    override fun playheadMs(): Long = engine.state.playheadMs
+    override fun macros(): MacroStore = macroStore
+
+    override fun onCleared() {
+        XApp.detach(externalBridge)
+        preview.release()
+        super.onCleared()
+    }
+}
