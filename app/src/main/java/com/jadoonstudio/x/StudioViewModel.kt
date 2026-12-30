@@ -103,7 +103,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
             val cmds = crew.nlCommands(input)
             when {
                 cmds.isEmpty() -> notify(
-                    "Could not understand \"$input\" — try 'make it cinematic', 'split at 5s', 'add captions', or open the palette (Ctrl+K) to browse all 66 commands."
+                    "Could not understand \"$input\" — try 'make it cinematic', 'split at 5s', 'add captions', or open the palette (Ctrl+K) to browse all ${com.jadoonstudio.x.core.CommandRegistry.specs.size} commands."
                 )
                 cmds.size == 1 -> execute(cmds[0])
                 else -> _nlPlan.value = cmds
