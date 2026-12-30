@@ -1,0 +1,202 @@
+package com.jadoonstudio.x.core
+
+/** clip.* and kf.* command implementations. */
+internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
+    when (verb) {
+        "clip.add" -> {
+            val kind = runCatching { ClipKind.valueOf(p.str("kind", "text").uppercase()) }.getOrElse { ClipKind.TEXT }
+            val track = p.str("track").ifBlank { defaultTrack(kind) }
+            val start = p.l("start", state.playheadMs)
+            val dur = p.l("dur", if (kind == ClipKind.TEXT || kind == ClipKind.SHAPE) 3000L else 4000L)
+            val uri = p.str("uri").ifBlank { null }
+            val realDur = if (uri != null && (kind == ClipKind.VIDEO || kind == ClipKind.AUDIO)) host.probeDurationMs(uri).coerceAtLeast(500L) else dur
+            val clip = Clip(
+                trackId = ensureTrack(track, kind), kind = kind,
+                name = p.str("name", kind.name.lowercase()), uri = uri,
+                startMs = start, durationMs = realDur,
+                text = p.str("text", p.positional),
+                textColorHex = p.str("color", "#FFFFFF"),
+                fontSizeSp = p.f("size", 26f),
+                shapeColorHex = p.str("color", "#22D3EE")
+            )
+            mutate { it.copy(clips = it.clips + clip) }
+            select(clip.id)
+            return ok("Added ${kind.name.lowercase()} clip")
+        }
+        "clip.select" -> {
+            val c = resolveClip(p) ?: return err("no match")
+            select(c.id); return ok("Selected ${c.name}")
+        }
+        "clip.delete" -> {
+            val c = needClip(p)
+            mutate { it.copy(clips = it.clips.filterNot { x -> x.id == c.id }) }
+            if (state.selectedClipId == c.id) select(null)
+            return ok("Deleted ${c.name}")
+        }
+        "clip.duplicate" -> {
+            val c = needClip(p)
+            val copy = c.copy(id = java.util.UUID.randomUUID().toString(), startMs = c.endMs, name = c.name + " copy")
+            mutate { it.copy(clips = it.clips + copy) }
+            select(copy.id); return ok("Duplicated")
+        }
+        "clip.split" -> {
+            val c = needClip(p)
+            val at = p.l("at", state.playheadMs)
+            if (at <= c.startMs + 40 || at >= c.endMs - 40) return err("split point must be inside the clip")
+            val local = at - c.startMs
+            val left = c.copy(durationMs = local)
+            val right = c.copy(
+                id = java.util.UUID.randomUUID().toString(), startMs = at,
+                durationMs = c.endMs - at,
+                sourceOffsetMs = c.sourceOffsetMs + (local * c.speed).toLong(),
+                kfs = emptyList()
+            )
+            mutate { it.copy(clips = it.clips.map { x -> if (x.id == c.id) left else x } + right) }
+            return ok("Split at $at")
+        }
+        "clip.trim" -> {
+            val c = needClip(p)
+            val s = p.l("start", c.sourceOffsetMs)
+            val e = p.l("end", c.sourceOffsetMs + (c.durationMs * c.speed).toLong())
+            if (e <= s + 40) return err("end must be after start")
+            mutateClip(c.id) { it.copy(sourceOffsetMs = s, durationMs = ((e - s) / it.speed).toLong().coerceAtLeast(40L)) }
+            return ok("Trimmed source ${s}–${e}ms")
+        }
+        "clip.move" -> {
+            val c = needClip(p)
+            val start = p.l("start", c.startMs).coerceAtLeast(0L)
+            val track = p.str("track").ifBlank { c.trackId }
+            mutateClip(c.id) { it.copy(startMs = start, trackId = track) }
+            return ok("Moved to ${start}ms")
+        }
+        "clip.resize" -> {
+            val c = needClip(p)
+            val dur = p.l("dur", c.durationMs).coerceAtLeast(40L)
+            mutateClip(c.id) { it.copy(durationMs = dur) }
+            return ok("Duration ${dur}ms")
+        }
+        "clip.speed" -> {
+            val c = needClip(p)
+            val v = p.f("v", 1f).coerceIn(0.25f, 4f)
+            mutateClip(c.id) { it.copy(speed = v) }
+            return ok("Speed ${v}x")
+        }
+        "clip.volume" -> {
+            val c = needClip(p)
+            mutateClip(c.id) { it.copy(volume = p.f("v", 1f).coerceIn(0f, 2f)) }
+            return ok("Volume set")
+        }
+        "clip.mute" -> {
+            val c = needClip(p)
+            mutateClip(c.id) { it.copy(muted = p.b("on", !it.muted)) }
+            return ok(if (state.project.clip(c.id)?.muted == true) "Muted" else "Unmuted")
+        }
+        "clip.text" -> {
+            val c = needClip(p)
+            mutateClip(c.id) {
+                it.copy(
+                    text = p.str("text", p.positional.ifBlank { it.text }),
+                    textColorHex = p.str("color", it.textColorHex),
+                    fontSizeSp = p.f("size", it.fontSizeSp).coerceIn(8f, 160f),
+                    bold = p.b("bold", it.bold),
+                    bgColorHex = p.str("bg", it.bgColorHex)
+                )
+            }
+            return ok("Text updated")
+        }
+        "clip.shape" -> {
+            val c = needClip(p)
+            mutateClip(c.id) { it.copy(shapeColorHex = p.str("color", p.positional.ifBlank { it.shapeColorHex })) }
+            return ok("Shape color set")
+        }
+        "clip.transform" -> {
+            val c = needClip(p)
+            mutateClip(c.id) {
+                it.copy(
+                    offsetX = p.f("x", it.offsetX).coerceIn(-1f, 1f),
+                    offsetY = p.f("y", it.offsetY).coerceIn(-1f, 1f),
+                    scale = p.f("scale", it.scale).coerceIn(0.05f, 8f),
+                    rotation = p.f("rot", it.rotation),
+                    opacity = p.f("opacity", it.opacity).coerceIn(0f, 1f),
+                    flipH = p.b("fliph", it.flipH),
+                    flipV = p.b("flipv", it.flipV)
+                )
+            }
+            return ok("Transform updated")
+        }
+        "clip.crop" -> {
+            val c = needClip(p)
+            mutateClip(c.id) {
+                it.copy(
+                    cropT = p.f("t", it.cropT).coerceIn(0f, 45f),
+                    cropB = p.f("b", it.cropB).coerceIn(0f, 45f),
+                    cropL = p.f("l", it.cropL).coerceIn(0f, 45f),
+                    cropR = p.f("r", it.cropR).coerceIn(0f, 45f)
+                )
+            }
+            return ok("Crop updated")
+        }
+        "clip.color" -> {
+            val c = needClip(p)
+            val lut = p.str("lut", c.lut)
+            if (Luts.find(lut) == null) return err("unknown lut '$lut'")
+            mutateClip(c.id) {
+                it.copy(
+                    lut = lut,
+                    brightness = p.f("brightness", it.brightness).coerceIn(0.2f, 2.5f),
+                    contrast = p.f("contrast", it.contrast).coerceIn(0.2f, 2.5f),
+                    saturation = p.f("saturation", it.saturation).coerceIn(0f, 3f)
+                )
+            }
+            return ok("Color: $lut")
+        }
+        "clip.name" -> {
+            val c = needClip(p)
+            mutateClip(c.id) { it.copy(name = p.str("name", p.positional.ifBlank { it.name })) }
+            return ok("Renamed clip")
+        }
+        "clip.fade" -> {
+            val c = needClip(p)
+            val dir = p.str("dir", p.positional.ifBlank { "in" }).lowercase()
+            val d = (p.l("dur", 600L) / 1000f).coerceIn(0.05f, c.durationMs / 1000f)
+            val durSec = c.durationMs / 1000f
+            val base = Keyframe(0f, c.offsetX, c.offsetY, c.scale, c.rotation, c.opacity)
+            val kfs = c.kfs.toMutableList()
+            if (dir == "out") {
+                kfs.add(base.copy(timeSec = (durSec - d).coerceAtLeast(0f), opacity = c.opacity))
+                kfs.add(base.copy(timeSec = durSec, opacity = 0f))
+            } else {
+                kfs.add(base.copy(timeSec = 0f, opacity = 0f))
+                kfs.add(base.copy(timeSec = d, opacity = c.opacity))
+            }
+            mutateClip(c.id) { it.copy(kfs = kfs.sortedBy { k -> k.timeSec }) }
+            return ok("Fade $dir ${d}s")
+        }
+        "kf.add" -> {
+            val c = needClip(p)
+            val at = p.l("at", (state.playheadMs - c.startMs).coerceAtLeast(0L)) / 1000f
+            val cur = interpolate(c, at)
+            val k = Keyframe(
+                timeSec = at,
+                x = p.f("x", cur.x), y = p.f("y", cur.y),
+                scale = p.f("scale", cur.scale), rotation = p.f("rot", cur.rotation),
+                opacity = p.f("opacity", cur.opacity)
+            )
+            mutateClip(c.id) { it.copy(kfs = (it.kfs.filterNot { x -> kotlin.math.abs(x.timeSec - at) < 0.02f } + k).sortedBy { x -> x.timeSec }) }
+            return ok("Keyframe at ${at}s")
+        }
+        "kf.clear" -> {
+            val c = needClip(p)
+            mutateClip(c.id) { it.copy(kfs = emptyList()) }
+            return ok("Keyframes cleared")
+        }
+        "kf.easing" -> {
+            val c = needClip(p)
+            val preset = p.str("preset", p.positional.ifBlank { "smooth" })
+            if (EASING_PRESETS.none { it.id == preset }) return err("unknown preset '$preset'")
+            mutateClip(c.id) { it.copy(kfCurve = easingCurve(preset)) }
+            return ok("Easing $preset")
+        }
+        else -> return err("unknown command '$verb'")
+    }
+}
