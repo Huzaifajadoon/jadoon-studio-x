@@ -196,6 +196,7 @@ class Engine(internal val host: EngineHost) {
             }
             "macro.delete" -> { host.macros().delete(p.str("name", p.positional)); return ok("Macro deleted") }
         }
+        extraCmd(verb, p)?.let { return it }
         if (verb.startsWith("clip.") || verb.startsWith("kf.")) return clipCmd(verb, p)
         return miscCmd(verb, p)
     }
@@ -233,7 +234,8 @@ class Engine(internal val host: EngineHost) {
             "clip.text", "clip.shape", "clip.transform", "clip.crop", "clip.color",
             "clip.name", "clip.fade", "kf.add", "kf.clear", "kf.easing",
             "track.add", "track.rename", "track.toggle", "track.lock", "track.delete",
-            "timeline.ripple", "captions.import", "captions.script", "captions.style"
+            "timeline.ripple", "captions.import", "captions.script", "captions.style",
+            "captions.shift"
         )
     }
 }
