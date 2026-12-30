@@ -102,7 +102,9 @@ fun defaultTracks(): List<Track> = listOf(
 data class EditorState(
     val project: Project = Project(),
     val selectedClipId: String? = null,
-    val playheadMs: Long = 0L
+    val playheadMs: Long = 0L,
+    val playing: Boolean = false,
+    val timelineZoom: Float = 1f
 ) {
     val selected: Clip? get() = project.clip(selectedClipId)
 }
