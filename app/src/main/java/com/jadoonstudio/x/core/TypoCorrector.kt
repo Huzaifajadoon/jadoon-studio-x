@@ -131,11 +131,16 @@ object TypoCorrector {
         val best = CommandRegistry.specs
             .map { it.id to levenshtein(parsed.verb, it.id) }
             .minByOrNull { it.second } ?: return null
-            val maxDist = if (parsed.verb.length <= 5) 1 else 2
-        if (best.second <= maxDist) {
+                    val maxDist = if (parsed.verb.length <= 5) 1 else 3
+        val suffixOk = if (parsed.verb.contains('.') && best.first.contains('.')) {
+            val inSub = parsed.verb.substringAfter('.')
+            val tgtSub = best.first.substringAfter('.')
+            val subDist = levenshtein(inSub, tgtSub)
+            subDist <= 2 && subDist < maxOf(inSub.length, tgtSub.length)
+        } else true
+        if (best.second <= maxDist && suffixOk) {
             return "${best.first} $fixedRest".trim()
         }
-
         // 3. Fuzzy match against shorthand alias keys
         val bestAlias = VERB_ALIASES.keys
             .map { it to levenshtein(parsed.verb, it) }
