@@ -137,7 +137,9 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
                     rotation = p.f("rot", it.rotation),
                     opacity = p.f("opacity", it.opacity).coerceIn(0f, 1f),
                     flipH = p.b("fliph", it.flipH),
-                    flipV = p.b("flipv", it.flipV)
+                    flipV = p.b("flipv", it.flipV),
+                    tiltX = p.f("tiltx", it.tiltX).coerceIn(-60f, 60f),
+                    tiltY = p.f("tilty", it.tiltY).coerceIn(-60f, 60f)
                 )
             }
             return ok("Transform updated")
