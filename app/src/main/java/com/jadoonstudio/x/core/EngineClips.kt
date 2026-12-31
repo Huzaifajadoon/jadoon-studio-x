@@ -30,6 +30,7 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
         }
         "clip.delete" -> {
             val c = needClip(p)
+            if (isLocked(c)) return err("track '${c.trackId}' is locked")
             mutate { it.copy(clips = it.clips.filterNot { x -> x.id == c.id }) }
             if (state.selectedClipId == c.id) select(null)
             return ok("Deleted ${c.name}")
@@ -42,21 +43,24 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
         }
         "clip.split" -> {
             val c = needClip(p)
+            if (isLocked(c)) return err("track '${c.trackId}' is locked")
             val at = p.l("at", state.playheadMs)
             if (at <= c.startMs + 40 || at >= c.endMs - 40) return err("split point must be inside the clip")
             val local = at - c.startMs
-            val left = c.copy(durationMs = local)
+            val (leftKfs, rightKfs) = splitKeyframes(c, local / 1000f)
+            val left = c.copy(durationMs = local, kfs = leftKfs)
             val right = c.copy(
                 id = java.util.UUID.randomUUID().toString(), startMs = at,
                 durationMs = c.endMs - at,
                 sourceOffsetMs = c.sourceOffsetMs + (local * c.speed).toLong(),
-                kfs = emptyList()
+                kfs = rightKfs
             )
             mutate { it.copy(clips = it.clips.map { x -> if (x.id == c.id) left else x } + right) }
             return ok("Split at $at")
         }
         "clip.trim" -> {
             val c = needClip(p)
+            if (isLocked(c)) return err("track '${c.trackId}' is locked")
             val s = p.l("start", c.sourceOffsetMs)
             val e = p.l("end", c.sourceOffsetMs + (c.durationMs * c.speed).toLong())
             if (e <= s + 40) return err("end must be after start")
@@ -65,9 +69,11 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
         }
         "clip.move" -> {
             val c = needClip(p)
+            if (isLocked(c)) return err("track '${c.trackId}' is locked")
             val start = p.l("start", c.startMs).coerceAtLeast(0L)
-            val track = p.str("track").ifBlank { c.trackId }
-            mutateClip(c.id) { it.copy(startMs = start, trackId = track) }
+            val requestedTrack = p.str("track").ifBlank { c.trackId }
+            val resolvedTrack = ensureTrack(requestedTrack, c.kind)
+            mutateClip(c.id) { it.copy(startMs = start, trackId = resolvedTrack) }
             return ok("Moved to ${start}ms")
         }
         "clip.resize" -> {
@@ -236,3 +242,18 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
     }
 }
 
+
+/** Splits a clip's keyframes at [localSec], inserting interpolated boundary keyframes on both halves. */
+internal fun splitKeyframes(c: Clip, localSec: Float): Pair<List<Keyframe>, List<Keyframe>> {
+    if (c.kfs.isEmpty()) return emptyList<Keyframe>() to emptyList()
+    val atPt = interpolate(c, localSec)
+    val boundary = Keyframe(
+        timeSec = localSec, x = atPt.x, y = atPt.y,
+        scale = atPt.scale, rotation = atPt.rotation, opacity = atPt.opacity
+    )
+    val left = (c.kfs.filter { it.timeSec < localSec - 0.001f } + boundary).sortedBy { it.timeSec }
+    val right = (listOf(boundary.copy(timeSec = 0f)) +
+        c.kfs.filter { it.timeSec > localSec + 0.001f }.map { it.copy(timeSec = it.timeSec - localSec) })
+        .sortedBy { it.timeSec }
+    return left to right
+}

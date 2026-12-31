@@ -48,7 +48,8 @@ data class CommandBlock(
     val command: String,
     val output: String,
     val status: CommandBlockStatus = CommandBlockStatus.APPLIED,
-    val sourceLabel: String = "Jadoon AI"
+    val sourceLabel: String = "Jadoon AI",
+    val diffSummary: String = ""
 )
 
 @Composable
@@ -170,6 +171,24 @@ private fun CommandBlockCard(
                     .padding(horizontal = 9.dp, vertical = 3.dp)
             ) {
                 Text(badgeText, color = badgeColor, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        if (block.status == CommandBlockStatus.PENDING_APPROVAL && block.diffSummary.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(XOrange.copy(alpha = 0.12f))
+                    .border(1.dp, XOrange.copy(alpha = 0.35f), RoundedCornerShape(9.dp))
+                    .padding(horizontal = 9.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "Timeline impact: ${block.diffSummary}",
+                    color = XOrange,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
             }
         }
 

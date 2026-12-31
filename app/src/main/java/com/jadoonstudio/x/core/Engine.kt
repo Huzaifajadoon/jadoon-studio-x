@@ -72,7 +72,7 @@ class Engine(internal val host: EngineHost) {
     }
 
     fun setPlayhead(ms: Long) {
-        val clamped = ms.coerceIn(0L, maxOf(state.project.durationMs, ms))
+        val clamped = ms.coerceIn(0L, state.project.durationMs.coerceAtLeast(0L))
         if (clamped != state.playheadMs) { state = state.copy(playheadMs = clamped); emit() }
     }
 
@@ -110,7 +110,11 @@ class Engine(internal val host: EngineHost) {
         emit()
     }
 
+    internal fun isLocked(clip: Clip): Boolean = state.project.track(clip.trackId)?.locked == true
+
     internal fun mutateClip(id: String, reducer: (Clip) -> Clip) {
+        val target = state.project.clip(id) ?: return
+        if (isLocked(target)) return
         mutate { p -> p.copy(clips = p.clips.map { if (it.id == id) reducer(it) else it }) }
     }
 
@@ -134,7 +138,14 @@ class Engine(internal val host: EngineHost) {
             TypoCorrector.repair(line)?.let { CommandParser.parse(it) } ?: raw
         }
         val verb = parsed.verb
-        if (recordingName != null && verb in EDITABLE && macroDepth == 0) recording.add(parsed.raw)
+        if (recordingName != null && verb in EDITABLE && macroDepth == 0) {
+            // Strip hardcoded UUID clip IDs so recorded macros stay portable across clips/projects.
+            val portable = parsed.raw
+                .replace(Regex("""\bid=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"""), "")
+                .replace(Regex("""\s{2,}"""), " ")
+                .trim()
+            recording.add(portable)
+        }
         return try {
             dispatch(verb, parsed)
         } catch (e: Exception) {

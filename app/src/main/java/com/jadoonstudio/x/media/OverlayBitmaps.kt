@@ -227,6 +227,9 @@ object OverlayBitmaps {
                 lineTo(r.left, cy)
                 close()
             }
+            "pentagon" -> addPolygonPath(this, cx, cy, min(hw, hh), 5)
+            "hexagon" -> addPolygonPath(this, cx, cy, min(hw, hh), 6)
+            "octagon" -> addPolygonPath(this, cx, cy, min(hw, hh), 8)
             "star" -> {
                 val outer = min(hw, hh)
                 val inner = outer * 0.45f
@@ -239,9 +242,68 @@ object OverlayBitmaps {
                 }
                 close()
             }
+            "heart" -> {
+                val s = min(hw, hh)
+                moveTo(cx, cy + s * 0.85f)
+                cubicTo(cx - s * 1.15f, cy + s * 0.15f, cx - s * 0.95f, cy - s * 0.85f, cx, cy - s * 0.25f)
+                cubicTo(cx + s * 0.95f, cy - s * 0.85f, cx + s * 1.15f, cy + s * 0.15f, cx, cy + s * 0.85f)
+                close()
+            }
+            "arrow" -> {
+                moveTo(r.left, cy - hh * 0.35f)
+                lineTo(cx + hw * 0.2f, cy - hh * 0.35f)
+                lineTo(cx + hw * 0.2f, r.top)
+                lineTo(r.right, cy)
+                lineTo(cx + hw * 0.2f, r.bottom)
+                lineTo(cx + hw * 0.2f, cy + hh * 0.35f)
+                lineTo(r.left, cy + hh * 0.35f)
+                close()
+            }
+            "badge" -> {
+                val pts = 16
+                val outer = min(hw, hh)
+                val inner = outer * 0.82f
+                for (i in 0 until pts) {
+                    val rad = -PI / 2.0 + i * 2.0 * PI / pts
+                    val dist = if (i % 2 == 0) outer else inner
+                    val px = (cx + cos(rad) * dist).toFloat()
+                    val py = (cy + sin(rad) * dist).toFloat()
+                    if (i == 0) moveTo(px, py) else lineTo(px, py)
+                }
+                close()
+            }
+            "frame" -> {
+                fillType = Path.FillType.EVEN_ODD
+                addRoundRect(r, radius, radius, Path.Direction.CW)
+                val t = min(hw, hh) * 0.22f
+                addRoundRect(RectF(r.left + t, r.top + t, r.right - t, r.bottom - t), (radius - t).coerceAtLeast(0f), (radius - t).coerceAtLeast(0f), Path.Direction.CCW)
+            }
+            "cross" -> {
+                val a = min(hw, hh) * 0.34f
+                moveTo(cx - a, r.top); lineTo(cx + a, r.top)
+                lineTo(cx + a, cy - a); lineTo(r.right, cy - a)
+                lineTo(r.right, cy + a); lineTo(cx + a, cy + a)
+                lineTo(cx + a, r.bottom); lineTo(cx - a, r.bottom)
+                lineTo(cx - a, cy + a); lineTo(r.left, cy + a)
+                lineTo(r.left, cy - a); lineTo(cx - a, cy - a)
+                close()
+            }
+            "rect" -> addRect(r, Path.Direction.CW)
+            "roundrect" -> addRoundRect(r, radius, radius, Path.Direction.CW)
             "line" -> addRect(RectF(r.left, cy - max(2f, hh * 0.12f), r.right, cy + max(2f, hh * 0.12f)), Path.Direction.CW)
             else -> addRoundRect(r, radius, radius, Path.Direction.CW)
         }
+    }
+
+
+    private fun addPolygonPath(path: Path, cx: Float, cy: Float, radius: Float, sides: Int) {
+        for (i in 0 until sides) {
+            val rad = -PI / 2.0 + i * 2.0 * PI / sides
+            val px = (cx + cos(rad) * radius).toFloat()
+            val py = (cy + sin(rad) * radius).toFloat()
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        path.close()
     }
 
     private fun applyMask(src: Bitmap, mask: String, featherPx: Float, cornerPx: Float): Bitmap {

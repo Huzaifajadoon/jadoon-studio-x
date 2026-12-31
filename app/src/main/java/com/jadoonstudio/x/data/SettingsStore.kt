@@ -67,6 +67,11 @@ class SettingsStore(context: Context) {
         get() = prefs.getInt("exportFps", 30)
         set(v) { prefs.edit().putInt("exportFps", v).apply() }
 
+    /** Explicit opt-in required before jadoonx://run deep links can execute commands. */
+    var externalControlEnabled: Boolean
+        get() = prefs.getBoolean("externalControlEnabled", false)
+        set(v) { prefs.edit().putBoolean("externalControlEnabled", v).apply() }
+
     var rememberKey: Boolean
         get() = prefs.getBoolean("rememberKey", false)
         set(v) {

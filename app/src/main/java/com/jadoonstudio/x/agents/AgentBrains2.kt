@@ -31,8 +31,8 @@ internal fun localBrain2(role: String, intent: String, p: Project, sel: String?)
             return out
         }
         "sfx" -> {
-            return vids.drop(1).mapIndexed { i, v ->
-                "clip.add kind=text text=\"🔊 SFX: whoosh\" start=${v.startMs} dur=900 size=16 color=#F59E0B name=\"SFX cue ${i + 1}\""
+            return vids.drop(1).map { v ->
+                "sfx.add preset=whoosh-tight start=${v.startMs}"
             }
         }
         "thumbnail" -> {
@@ -96,7 +96,7 @@ internal fun localSummary(role: String, cmds: List<String>, p: Project): String 
     "typography" -> "Titles styled for readability; captions restyled in one shot."
     "captions" -> "Captions spread across ${p.durationMs}ms and styled."
     "sound" -> "Dialogue at 100%, music ducked. Adjust with clip.volume."
-    "sfx" -> "${cmds.size} SFX cue markers placed at cut points (drop real SFX audio on the Sound track)."
+    "sfx" -> "${cmds.size} whoosh-tight SFX clip(s) added at cut points on the Sound track."
     "thumbnail" -> "Strongest frame saved as PNG + title metadata set."
     "metadata" -> "Publish-ready title, description and tags saved."
     "scout" -> "Missing pieces fixed: ${cmds.size} improvement(s). Empty plan = already complete."

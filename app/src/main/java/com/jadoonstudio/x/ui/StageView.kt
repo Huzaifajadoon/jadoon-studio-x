@@ -3,7 +3,17 @@ package com.jadoonstudio.x.ui
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.Shadow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import kotlin.math.abs
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -64,7 +74,6 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
             .aspectRatio(project.ratioW.toFloat() / project.ratioH)
             .clip(RoundedCornerShape(12.dp))
             .background(Color.Black)
-            .clickable { vm.execute("toggle") }
     ) {
         AndroidView(
             factory = { ctx ->
@@ -83,22 +92,48 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                 .fillMaxSize()
                 .onSizeChanged { stageSize = it }
                 .pointerInput(selectedClip?.id, stageSize) {
-                    val target = selectedClip ?: return@pointerInput
-                    var curScale = target.scale
-                    var curX = target.offsetX
-                    var curY = target.offsetY
-                    var curRot = target.rotation
-                    detectTransformGestures { _, pan, zoom, rotation ->
-                        if (stageSize.width <= 0 || stageSize.height <= 0) return@detectTransformGestures
-                        if (zoom == 1f && rotation == 0f && pan.x == 0f && pan.y == 0f) return@detectTransformGestures
-                        curScale = (curScale * zoom).coerceIn(0.05f, 4f)
-                        curX = (curX + pan.x / stageSize.width.toFloat()).coerceIn(-0.5f, 0.5f)
-                        curY = (curY + pan.y / stageSize.height.toFloat()).coerceIn(-0.5f, 0.5f)
-                        curRot = ((curRot + rotation + 180f) % 360f) - 180f
-                        vm.execute(
-                            "clip.transform id=${target.id} scale=${"%.3f".format(curScale)} " +
-                                "x=${"%.3f".format(curX)} y=${"%.3f".format(curY)} rot=${"%.1f".format(curRot)}"
-                        )
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        val target = selectedClip
+                        var curScale = target?.scale ?: 1f
+                        var curX = target?.offsetX ?: 0f
+                        var curY = target?.offsetY ?: 0f
+                        var curRot = target?.rotation ?: 0f
+                        var transformed = false
+                        var batchOpen = false
+                        try {
+                            do {
+                                val event = awaitPointerEvent()
+                                val pressed = event.changes.any { it.pressed }
+                                if (target != null && stageSize.width > 0 && stageSize.height > 0) {
+                                    val zoom = event.calculateZoom()
+                                    val pan = event.calculatePan()
+                                    val rotation = event.calculateRotation()
+                                    val isTransform = zoom != 1f || rotation != 0f || abs(pan.x) > 1.5f || abs(pan.y) > 1.5f
+                                    if (isTransform && (transformed || event.changes.size > 1 || abs(pan.x) > 4f || abs(pan.y) > 4f)) {
+                                        if (!batchOpen) {
+                                            vm.engine.beginBatch()
+                                            batchOpen = true
+                                        }
+                                        transformed = true
+                                        curScale = (curScale * zoom).coerceIn(0.05f, 4f)
+                                        curX = (curX + pan.x / stageSize.width.toFloat()).coerceIn(-0.5f, 0.5f)
+                                        curY = (curY + pan.y / stageSize.height.toFloat()).coerceIn(-0.5f, 0.5f)
+                                        curRot = ((curRot + rotation + 180f) % 360f) - 180f
+                                        vm.execute(
+                                            "clip.transform id=${target.id} scale=${"%.3f".format(curScale)} " +
+                                                "x=${"%.3f".format(curX)} y=${"%.3f".format(curY)} rot=${"%.1f".format(curRot)}"
+                                        )
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                }
+                            } while (pressed)
+                            if (!transformed) {
+                                vm.execute("toggle")
+                            }
+                        } finally {
+                            if (batchOpen) vm.engine.endBatch()
+                        }
                     }
                 }
         ) {
@@ -139,12 +174,39 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                                         else Modifier
                                     )
                             ) {
+                                val family = when (clip.fontFamily.lowercase().trim()) {
+                                    "serif", "playfair", "georgia", "merriweather" -> FontFamily.Serif
+                                    "mono", "monospace", "jetbrains", "code", "courier" -> FontFamily.Monospace
+                                    else -> FontFamily.SansSerif
+                                }
+                                val align = when (clip.textAlign.lowercase()) {
+                                    "left" -> TextAlign.Start
+                                    "right" -> TextAlign.End
+                                    else -> TextAlign.Center
+                                }
+                                val shadow = when {
+                                    clip.glowBlur > 0f -> Shadow(
+                                        color = parseComposeColor(clip.glowColorHex, Color(0xFF9B5CFF)),
+                                        offset = Offset.Zero,
+                                        blurRadius = (clip.glowBlur * stageSize.height / OverlayBitmaps.DESIGN_HEIGHT).coerceIn(1f, 40f)
+                                    )
+                                    clip.shadowBlur > 0f -> Shadow(
+                                        color = Color.Black.copy(alpha = 0.72f),
+                                        offset = Offset(0f, (clip.shadowBlur * 0.25f).coerceAtLeast(1f)),
+                                        blurRadius = (clip.shadowBlur * stageSize.height / OverlayBitmaps.DESIGN_HEIGHT).coerceIn(1f, 32f)
+                                    )
+                                    else -> null
+                                }
                                 Text(
                                     clip.text,
                                     color = parseComposeColor(clip.textColorHex, Color.White),
                                     fontSize = sp,
-                                    fontWeight = if (clip.bold) FontWeight.Bold else FontWeight.Normal,
-                                    lineHeight = sp * 1.2f
+                                    fontFamily = family,
+                                    fontWeight = if (clip.bold || clip.fontWeight >= 600) FontWeight.Bold else FontWeight.Normal,
+                                    letterSpacing = (clip.letterSpacing * stageSize.height / OverlayBitmaps.DESIGN_HEIGHT / density).sp,
+                                    lineHeight = sp * (clip.lineHeight / 1.2f).coerceIn(0.75f, 3.0f),
+                                    textAlign = align,
+                                    style = TextStyle(shadow = shadow)
                                 )
                             }
                         }

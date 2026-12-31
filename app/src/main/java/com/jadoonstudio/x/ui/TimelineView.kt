@@ -74,6 +74,7 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
     val density = LocalDensity.current.density
     val scroll = rememberScrollState()
     val contentW = ((maxOf(project.durationMs, 30_000L) + 10_000L) * pxPerMs / density).dp
+    var snapGuideMs by remember { mutableStateOf<Long?>(null) }
 
     // Keep the playhead in view while playing.
     LaunchedEffect(state.playheadMs, state.playing) {
@@ -149,14 +150,61 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             color = XMuted, fontSize = 9.sp
                         )
                     }
+                    // Render timeline markers on ruler
+                    project.markers.forEach { marker ->
+                        val mColor = parseComposeColor(marker.colorHex, Color(0xFFFBBF24))
+                        Box(
+                            Modifier
+                                .offset(x = (marker.timeMs * pxPerMs / density).dp)
+                                .width(2.dp)
+                                .fillMaxHeight()
+                                .background(mColor)
+                        )
+                        Text(
+                            marker.label.take(10),
+                            Modifier
+                                .offset(x = (marker.timeMs * pxPerMs / density + 3f).dp, y = 9.dp),
+                            color = mColor, fontSize = 8.sp, maxLines = 1
+                        )
+                    }
                 }
                 project.tracks.forEach { track ->
                     Box(Modifier.height(TRACK_H).fillMaxWidth().padding(vertical = 3.dp)) {
                         project.clipsOn(track.id).forEach { clip ->
-                            ClipBlock(vm, clip, pxPerMs, track.locked, state.selectedClipId == clip.id)
+                            val snapTargets = if (project.snapEnabled) {
+                                buildList {
+                                    add(0L)
+                                    add(state.playheadMs)
+                                    project.markers.forEach { add(it.timeMs) }
+                                    project.clips.filter { it.id != clip.id }.forEach {
+                                        add(it.startMs)
+                                        add(it.endMs)
+                                    }
+                                }
+                            } else emptyList()
+                            ClipBlock(
+                                vm = vm,
+                                clip = clip,
+                                pxPerMs = pxPerMs,
+                                locked = track.locked,
+                                selected = state.selectedClipId == clip.id,
+                                snapEnabled = project.snapEnabled,
+                                snapTargets = snapTargets,
+                                onSnapGuide = { snapGuideMs = it }
+                            )
                         }
                     }
                 }
+            }
+            // Magnetic snap guide line
+            snapGuideMs?.let { guideMs ->
+                Box(
+                    Modifier
+                        .offset(x = (guideMs * pxPerMs / density).dp)
+                        .width(1.5.dp)
+                        .fillMaxHeight()
+                        .background(XCyan)
+                )
             }
             // Playhead line
             Box(
@@ -170,8 +218,22 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
     }
 }
 
+private fun findSnapMs(candidateMs: Long, targets: List<Long>, thresholdMs: Long): Long? =
+    targets.map { it to kotlin.math.abs(it - candidateMs) }
+        .filter { it.second <= thresholdMs }
+        .minByOrNull { it.second }?.first
+
 @Composable
-private fun ClipBlock(vm: StudioViewModel, clip: Clip, pxPerMs: Float, locked: Boolean, selected: Boolean) {
+private fun ClipBlock(
+    vm: StudioViewModel,
+    clip: Clip,
+    pxPerMs: Float,
+    locked: Boolean,
+    selected: Boolean,
+    snapEnabled: Boolean,
+    snapTargets: List<Long>,
+    onSnapGuide: (Long?) -> Unit
+) {
     val density = LocalDensity.current.density
     val color = clipColor(clip.kind)
     var menu by remember { mutableStateOf(false) }
@@ -204,11 +266,23 @@ private fun ClipBlock(vm: StudioViewModel, clip: Clip, pxPerMs: Float, locked: B
                         dragStart = clip.startMs
                         dragTotal = 0f
                     },
-                    onDragEnd = { vm.engine.endBatch() },
-                    onDragCancel = { vm.engine.endBatch() }
+                    onDragEnd = { onSnapGuide(null); vm.engine.endBatch() },
+                    onDragCancel = { onSnapGuide(null); vm.engine.endBatch() }
                 ) { _, amount ->
                     dragTotal += amount
-                    val newStart = (dragStart + (dragTotal / pxPerMs).roundToLong()).coerceAtLeast(0L)
+                    var newStart = (dragStart + (dragTotal / pxPerMs).roundToLong()).coerceAtLeast(0L)
+                    if (snapEnabled && snapTargets.isNotEmpty()) {
+                        val thresholdMs = (12f / pxPerMs).roundToLong().coerceIn(80L, 400L)
+                        val snapStart = findSnapMs(newStart, snapTargets, thresholdMs)
+                        val snapEnd = findSnapMs(newStart + clip.durationMs, snapTargets, thresholdMs)
+                        when {
+                            snapStart != null -> { newStart = snapStart; onSnapGuide(snapStart) }
+                            snapEnd != null -> { newStart = (snapEnd - clip.durationMs).coerceAtLeast(0L); onSnapGuide(snapEnd) }
+                            else -> onSnapGuide(null)
+                        }
+                    } else {
+                        onSnapGuide(null)
+                    }
                     vm.execute("clip.move id=${clip.id} start=$newStart")
                 }
             }

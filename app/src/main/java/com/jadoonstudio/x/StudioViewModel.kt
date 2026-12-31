@@ -136,8 +136,35 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
 
     // ---- EngineHost -------------------------------------------------------
 
-    override fun probeDurationMs(uri: String): Long = MediaProbe.durationMs(getApplication(), uri)
-    override fun probeKind(uri: String): ClipKind = MediaProbe.kind(getApplication(), uri)
+    private val durationCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val kindCache = java.util.concurrent.ConcurrentHashMap<String, ClipKind>()
+
+    /** Pre-probes media metadata on Dispatchers.IO before executing import.media on the main thread. */
+    fun importMediaAsync(uris: List<String>, rippleVideo: Boolean = true) {
+        viewModelScope.launch {
+            val probed = withContext(Dispatchers.IO) {
+                uris.map { uri ->
+                    val k = MediaProbe.kind(getApplication(), uri)
+                    val d = MediaProbe.durationMs(getApplication(), uri)
+                    kindCache[uri] = k
+                    durationCache[uri] = d
+                    uri to k
+                }
+            }
+            var hasVideo = false
+            probed.forEach { (uri, kind) ->
+                if (kind == ClipKind.VIDEO) hasVideo = true
+                execute("import.media uri=\"$uri\"")
+            }
+            if (rippleVideo && hasVideo) execute("timeline.ripple")
+        }
+    }
+
+    override fun probeDurationMs(uri: String): Long =
+        durationCache.getOrPut(uri) { MediaProbe.durationMs(getApplication(), uri) }
+
+    override fun probeKind(uri: String): ClipKind =
+        kindCache.getOrPut(uri) { MediaProbe.kind(getApplication(), uri) }
     override fun setPlaying(playing: Boolean) = preview.setPlaying(playing)
     override fun requestSeek(ms: Long) = preview.seek(ms)
 

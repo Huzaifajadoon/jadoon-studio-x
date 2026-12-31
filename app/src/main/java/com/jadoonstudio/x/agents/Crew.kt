@@ -18,7 +18,9 @@ data class CrewSettings(
     val accessMode: AgentAccessMode = AgentAccessMode.ASK_BEFORE_APPLY
 ) {
     val preset: ProviderPreset get() = Providers.preset(providerId)
+    val isSpecialist: Boolean get() = preset.billingGroup == BillingGroup.VIDEO_AI
     val hasRemote: Boolean get() = providerId != "local" &&
+        !isSpecialist &&
         (apiKey.isNotBlank() || !preset.needsKey) &&
         (baseUrl.isNotBlank() || preset.baseUrl.isNotBlank())
     val effectiveBase: String get() = baseUrl.ifBlank { preset.baseUrl }
@@ -50,6 +52,9 @@ class Crew(
             var source = "free local brain"
             var cmds: List<String>? = null
             val s = settings()
+            if (s.isSpecialist) {
+                onNote("${s.preset.label} is a media specialist API — open the Specialist tab to use it directly (falling back to local brain)")
+            }
             if (s.hasRemote) {
                 try {
                     val reply = Providers.chat(
@@ -106,6 +111,9 @@ class Crew(
     fun auto(intent: String) {
         scope.launch {
             val s = settings()
+            if (s.isSpecialist) {
+                onNote("${s.preset.label} is a media specialist API — open the Specialist tab to use it directly (falling back to local crew)")
+            }
             val p = engine.state.project
             val cmds = if (s.hasRemote) {
                 runCatching {

@@ -39,6 +39,10 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_VIEW -> {
                 val data = intent.data ?: return
                 if (data.scheme != "jadoonx") return
+                if (!vm.settings.externalControlEnabled) {
+                    vm.notify("External control disabled — enable it in Settings to allow jadoonx://run links")
+                    return
+                }
                 val cmd = data.getQueryParameter("cmd") ?: return
                 val parsed = CommandParser.parse(cmd)
                 if (parsed != null && CommandRegistry.isValid(parsed.verb)) {

@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jadoonstudio.x.StudioViewModel
+import com.jadoonstudio.x.core.Catalogs
 
 private fun clock(ms: Long): String {
     val v = ms.coerceAtLeast(0L)
@@ -80,9 +81,10 @@ fun StudioScreen(
             runCatching {
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            vm.execute("import.media uri=\"$uri\"")
         }
-        if (uris.isNotEmpty()) vm.execute("timeline.ripple")
+        if (uris.isNotEmpty()) {
+            vm.importMediaAsync(uris.map { it.toString() }, rippleVideo = true)
+        }
     }
 
     Column(
@@ -165,13 +167,15 @@ fun StudioScreen(
             PillButton("Marker") { vm.execute("marker.add label=\"Mark\"") }
             PillButton("Beats") { vm.execute("timeline.beats bpm=120 count=16") }
             PillButton("Ratio ${project.ratioW}:${project.ratioH}") {
-                val next = if (project.ratioW == 9) "16:9" else "9:16"
+                val cur = "${project.ratioW}:${project.ratioH}"
+                val idx = Catalogs.RATIOS.indexOfFirst { it.id == cur }
+                val next = Catalogs.RATIOS[(idx + 1) % Catalogs.RATIOS.size].id
                 vm.execute("project.ratio ratio=$next")
             }
         }
 
         Spacer(Modifier.height(4.dp))
-        TimelineView(vm, Modifier.height((24 + 50 * project.tracks.size).dp))
+        TimelineView(vm, Modifier.height((24 + 52 * project.tracks.size).dp))
         InspectorPanel(vm, Modifier.weight(1f))
     }
 }

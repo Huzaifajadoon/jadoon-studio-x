@@ -40,13 +40,14 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
             for (c in proj.clips) {
                 if (c.trackId !in locked && at > c.startMs + 40 && at < c.endMs - 40) {
                     val local = at - c.startMs
-                    next.add(c.copy(durationMs = local))
+                    val (leftKfs, rightKfs) = splitKeyframes(c, local / 1000f)
+                    next.add(c.copy(durationMs = local, kfs = leftKfs))
                     next.add(c.copy(
                         id = UUID.randomUUID().toString(),
                         startMs = at,
                         durationMs = c.endMs - at,
                         sourceOffsetMs = c.sourceOffsetMs + (local * c.speed).toLong(),
-                        kfs = emptyList()
+                        kfs = rightKfs
                     ))
                     count++
                 } else {
@@ -59,14 +60,17 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
         }
         "clip.trim_left" -> {
             val c = needClip(p)
+            if (isLocked(c)) return err("track '${c.trackId}' is locked")
             val at = p.l("at", state.playheadMs)
             if (at <= c.startMs + 40 || at >= c.endMs - 40) return err("playhead must be inside clip")
             val cut = at - c.startMs
+            val (_, rightKfs) = splitKeyframes(c, cut / 1000f)
             mutateClip(c.id) {
                 it.copy(
                     startMs = at,
                     durationMs = it.endMs - at,
-                    sourceOffsetMs = it.sourceOffsetMs + (cut * it.speed).toLong()
+                    sourceOffsetMs = it.sourceOffsetMs + (cut * it.speed).toLong(),
+                    kfs = rightKfs
                 )
             }
             return ok("Trimmed left at ${at}ms")
@@ -129,19 +133,29 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
         }
         "clip.layer_up" -> {
             val c = needClip(p)
+            if (isLocked(c)) return err("track '${c.trackId}' is locked")
+            val isAudio = c.kind == ClipKind.AUDIO
             val idx = proj.tracks.indexOfFirst { it.id == c.trackId }
             if (idx <= 0) return err("already on top track")
-            val target = proj.tracks[idx - 1].id
-            mutateClip(c.id) { it.copy(trackId = target) }
-            return ok("Moved to $target")
+            val target = proj.tracks[idx - 1]
+            if (target.isAudio != isAudio) {
+                return err("cannot move ${c.kind.name.lowercase()} clip to ${if (target.isAudio) "audio" else "visual"} track '${target.id}'")
+            }
+            mutateClip(c.id) { it.copy(trackId = target.id) }
+            return ok("Moved to ${target.id}")
         }
         "clip.layer_down" -> {
             val c = needClip(p)
+            if (isLocked(c)) return err("track '${c.trackId}' is locked")
+            val isAudio = c.kind == ClipKind.AUDIO
             val idx = proj.tracks.indexOfFirst { it.id == c.trackId }
             if (idx < 0 || idx >= proj.tracks.lastIndex) return err("already on bottom track")
-            val target = proj.tracks[idx + 1].id
-            mutateClip(c.id) { it.copy(trackId = target) }
-            return ok("Moved to $target")
+            val target = proj.tracks[idx + 1]
+            if (target.isAudio != isAudio) {
+                return err("cannot move ${c.kind.name.lowercase()} clip to ${if (target.isAudio) "audio" else "visual"} track '${target.id}'")
+            }
+            mutateClip(c.id) { it.copy(trackId = target.id) }
+            return ok("Moved to ${target.id}")
         }
 
         // Blend, Mask, VFX, FX, Chroma Key, Transition, Anim
@@ -272,24 +286,33 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
         }
         "audio.duck" -> {
             val level = p.f("level", 0.35f).coerceIn(0.05f, 1f)
+            val rampMs = p.l("ramp", 250L).coerceIn(50L, 1500L)
             var count = 0
             mutate { pr ->
                 pr.copy(clips = pr.clips.map { c ->
-                    if (c.kind == ClipKind.AUDIO && c.sfxPreset.isBlank()) { count++; c.copy(volume = level) } else c
+                    if (c.kind == ClipKind.AUDIO && c.sfxPreset.isBlank()) {
+                        count++
+                        c.copy(
+                            volume = level,
+                            fadeInMs = maxOf(c.fadeInMs, rampMs.coerceAtMost(c.durationMs / 2)),
+                            fadeOutMs = maxOf(c.fadeOutMs, rampMs.coerceAtMost(c.durationMs / 2))
+                        )
+                    } else c
                 })
             }
-            return ok("Ducked $count audio clip(s) to ${(level * 100).toInt()}%")
+            return ok("Ducked $count audio clip(s) to ${(level * 100).toInt()}% with ${rampMs}ms ramp")
         }
         "audio.normalize" -> {
             val target = p.f("target", -14f).coerceIn(-30f, -1f)
-            val gain = (1f + ((-14f - target) * -0.04f)).coerceIn(0.5f, 1.8f)
+            // Exact dB-to-linear ratio relative to -14 LUFS reference (full PCM LUFS scan tracked in ROADMAP.md).
+            val gain = Math.pow(10.0, ((target - (-14f)) / 20f).toDouble()).toFloat().coerceIn(0.25f, 2f)
             val c = resolveClip(p)
             if (c != null) {
                 mutateClip(c.id) { it.copy(volume = gain) }
-                return ok("Normalized ${c.name} to ${target.toInt()} LUFS")
+                return ok("Normalized ${c.name} to ${target.toInt()} LUFS (gain ${"%.2f".format(gain)}x)")
             }
             mutate { pr -> pr.copy(clips = pr.clips.map { if (it.kind == ClipKind.AUDIO || it.kind == ClipKind.VIDEO) it.copy(volume = gain) else it }) }
-            return ok("Normalized audio tracks to ${target.toInt()} LUFS")
+            return ok("Normalized audio tracks to ${target.toInt()} LUFS (gain ${"%.2f".format(gain)}x)")
         }
         "sfx.add" -> {
             val q = p.str("preset", p.positional.ifBlank { "whoosh-tight" })
