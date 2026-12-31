@@ -165,10 +165,24 @@ class PreviewController(
         videoPlayer.playWhenReady = state.playing
     }
 
+    private val sfxUriCache = java.util.concurrent.ConcurrentHashMap<String, Uri>()
+    private val sfxPending = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     private fun resolveAudioUri(clip: Clip): Uri? {
         if (!clip.uri.isNullOrBlank()) return MediaProbe.uri(clip.uri)
-        if (clip.sfxPreset.isNotBlank()) {
-            return runCatching { Uri.fromFile(SfxSynth.render(context, clip.sfxPreset)) }.getOrNull()
+        val preset = clip.sfxPreset
+        if (preset.isNotBlank()) {
+            sfxUriCache[preset]?.let { return it }
+            if (sfxPending.add(preset)) {
+                scope.launch(Dispatchers.IO) {
+                    val uri = runCatching { Uri.fromFile(SfxSynth.render(context, preset)) }.getOrNull()
+                    if (uri != null) sfxUriCache[preset] = uri
+                    sfxPending.remove(preset)
+                    if (uri != null) {
+                        scope.launch(Dispatchers.Main.immediate) { refresh() }
+                    }
+                }
+            }
         }
         return null
     }
@@ -288,29 +302,14 @@ private class LiveAudioDspProcessor : BaseAudioProcessor() {
     private fun dbToLin(db: Float): Float = 10f.pow(db.coerceIn(-18f, 18f) / 20f)
 
     fun updateFrom(c: Clip) {
-        val noOp = c.pan == 0f && c.eqLow == 0f && c.eqMid == 0f && c.eqHigh == 0f &&
-            (c.audioPreset.isBlank() || c.audioPreset == "flat") &&
-            (c.isolateMode.isBlank() || c.isolateMode == "flat")
+        val noOp = c.pan == 0f && c.eqLow == 0f && c.eqMid == 0f && c.eqHigh == 0f
         bypass = noOp
         if (noOp) return
 
-        var low = c.eqLow
-        var mid = c.eqMid
-        var high = c.eqHigh
-        when (c.audioPreset.lowercase()) {
-            "podcast", "voice" -> { low -= 3f; mid += 3f; high += 2f }
-            "bass", "punch" -> { low += 6f; mid -= 1f }
-            "bright", "crisp" -> { high += 5f; mid += 1f }
-            "warm" -> { low += 3f; mid += 1f; high -= 2f }
-            "radio" -> { low -= 9f; mid += 5f; high -= 6f }
-        }
-        when (c.isolateMode.lowercase()) {
-            "voice" -> { low -= 6f; mid += 3f; high -= 2f }
-            "music" -> { mid -= 3f; low += 2f; high += 2f }
-        }
-        lowGain = dbToLin(low)
-        midGain = dbToLin(mid)
-        highGain = dbToLin(high)
+        // Single source of truth: EngineExtraPro bakes preset/isolate offsets into clip.eqLow/Mid/High.
+        lowGain = dbToLin(c.eqLow)
+        midGain = dbToLin(c.eqMid)
+        highGain = dbToLin(c.eqHigh)
 
         val p = (c.pan.coerceIn(-100f, 100f) + 100f) / 200f
         val angle = p * (PI / 2.0)
