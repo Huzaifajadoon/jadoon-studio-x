@@ -56,9 +56,7 @@ class ClipAudioProcessor(
             fadeOutMs <= 0L &&
             eqLowDb == 0f &&
             eqMidDb == 0f &&
-            eqHighDb == 0f &&
-            (audioPreset.isBlank() || audioPreset == "flat") &&
-            (isolateMode.isBlank() || isolateMode == "flat")
+            eqHighDb == 0f
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (isNoOp() || inputAudioFormat.encoding != C.ENCODING_PCM_16BIT || inputAudioFormat.channelCount < 1) {
@@ -70,23 +68,10 @@ class ClipAudioProcessor(
         fadeInFrames = (fadeInMs.coerceAtLeast(0L) * sampleRate) / 1000L
         fadeOutFrames = (fadeOutMs.coerceAtLeast(0L) * sampleRate) / 1000L
 
-        var low = eqLowDb
-        var mid = eqMidDb
-        var high = eqHighDb
-        when (audioPreset.lowercase()) {
-            "podcast", "voice" -> { low -= 3f; mid += 3f; high += 2f }
-            "bass", "punch" -> { low += 6f; mid -= 1f }
-            "bright", "crisp" -> { high += 5f; mid += 1f }
-            "warm" -> { low += 3f; mid += 1f; high -= 2f }
-            "radio" -> { low -= 9f; mid += 5f; high -= 6f }
-        }
-        when (isolateMode.lowercase()) {
-            "voice" -> { low -= 6f; mid += 3f; high -= 2f }
-            "music" -> { mid -= 3f; low += 2f; high += 2f }
-        }
-        lowGain = dbToLin(low)
-        midGain = dbToLin(mid)
-        highGain = dbToLin(high)
+        // Single source of truth: EngineExtraPro bakes preset/isolate offsets into clip.eqLow/Mid/High.
+        lowGain = dbToLin(eqLowDb)
+        midGain = dbToLin(eqMidDb)
+        highGain = dbToLin(eqHighDb)
 
         // Constant-power pan curve (-100 = left, 0 = center, +100 = right)
         val p = (pan.coerceIn(-100f, 100f) + 100f) / 200f // 0..1
@@ -108,6 +93,8 @@ class ClipAudioProcessor(
         val out = replaceOutputBuffer(remaining)
         val frameBytes = channels * 2
         val hasEq = lowGain != 1f || midGain != 1f || highGain != 1f
+        val lpAlpha = (2.0 * PI * 280.0 / sampleRate).toFloat().coerceIn(0.01f, 0.4f)
+        val hpAlpha = (1.0 / (1.0 + 2.0 * PI * 3200.0 / sampleRate)).toFloat().coerceIn(0.5f, 0.99f)
 
         while (inputBuffer.remaining() >= frameBytes) {
             var env = gain
@@ -125,9 +112,9 @@ class ClipAudioProcessor(
                 var sample = inputBuffer.short.toFloat()
                 if (hasEq) {
                     // Simple 3-band split: lpState ~ 300Hz, hp ~ 3kHz
-                    val lp = lpState[ch] + 0.045f * (sample - lpState[ch])
+                    val lp = lpState[ch] + lpAlpha * (sample - lpState[ch])
                     lpState[ch] = lp
-                    val hp = 0.72f * (hpPrevOut[ch] + sample - hpPrevIn[ch])
+                    val hp = hpAlpha * (hpPrevOut[ch] + sample - hpPrevIn[ch])
                     hpPrevIn[ch] = sample
                     hpPrevOut[ch] = hp
                     val mid = sample - lp - hp
@@ -170,4 +157,3 @@ class ClipAudioProcessor(
         )
     }
 }
-
