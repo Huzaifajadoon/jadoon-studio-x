@@ -120,6 +120,9 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             scaleX = xf.scale
                             scaleY = xf.scale
                             rotationZ = xf.rotation
+                            rotationX = clip.tiltX
+                            rotationY = clip.tiltY
+                            cameraDistance = 12f * density
                             alpha = xf.opacity.coerceIn(0f, 1f)
                         }
                     when (clip.kind) {
