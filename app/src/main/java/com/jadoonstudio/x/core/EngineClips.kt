@@ -243,8 +243,12 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
             return err("unknown command '$verb'${if (near.isNotBlank()) " — did you mean: $near?" else ""}")
         }
 }
-
-
+        else -> {
+            val near = CommandRegistry.specs.filter { it.id.startsWith(verb.substringBefore('.')) }.take(4).joinToString(", ") { it.id }
+            return err("unknown command '$verb'${if (near.isNotBlank()) " — did you mean: $near?" else ""}")
+        }
+    }
+}
 /** Splits a clip's keyframes at [localSec], inserting interpolated boundary keyframes on both halves. */
 internal fun splitKeyframes(c: Clip, localSec: Float): Pair<List<Keyframe>, List<Keyframe>> {
     if (c.kfs.isEmpty()) return emptyList<Keyframe>() to emptyList()
