@@ -103,6 +103,10 @@ fun SettingsScreen(vm: StudioViewModel, onBack: () -> Unit) {
                             },
                             onClick = {
                                 providerId = p.id; s.providerId = p.id
+                                
+baseUrl = ""; s.baseUrl = ""
+model = ""; s.model = ""
+                                
                                 menu = false
                             }
                         )
