@@ -14,6 +14,7 @@ class FakeHost : EngineHost {
     val saved = LinkedHashMap<String, Project>()
     val durations = mutableMapOf<String, Long>()
     val kinds = mutableMapOf<String, ClipKind>()
+     @set:JvmName("setPlayingState")
     var playing = false
     var playhead = 0L
     private val macroStore = FakeMacros()
