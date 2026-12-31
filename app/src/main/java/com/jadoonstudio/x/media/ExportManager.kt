@@ -83,17 +83,24 @@ class ExportManager(
                         override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                             scope.launch {
                                 progressJob?.cancel()
-                                val safeName = project.name.replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "export" }
-                                val saved = withContext(Dispatchers.IO) {
-                                    MediaSaver.saveVideo(context, file, "JadoonX_$safeName.mp4")
+                                try {
+                                    val safeName = project.name.replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "export" }
+                                    val saved = withContext(Dispatchers.IO) {
+                                        MediaSaver.saveVideo(context, file, "JadoonX_$safeName.mp4")
+                                    }
+                                    state.value = State.Done(saved.uri.toString(), saved.displayPath)
+                                    onNote("Exported ✓ ${saved.displayPath}")
+                                } finally {
+                                    file.delete()
+                                    if (outFile == file) outFile = null
                                 }
-                                state.value = State.Done(saved.uri.toString(), saved.displayPath)
-                                onNote("Exported ✓ ${saved.displayPath}")
                             }
                         }
 
                         override fun onError(composition: Composition, exportResult: ExportResult, e: ExportException) {
                             progressJob?.cancel()
+                            file.delete()
+                            if (outFile == file) outFile = null
                             state.value = State.Error(e.message ?: "export failed (${e.errorCode})")
                             onNote("Export failed: ${e.message?.take(160)}")
                         }
@@ -122,57 +129,96 @@ class ExportManager(
         transformer?.cancel()
         progressJob?.cancel()
         outFile?.delete()
+        outFile = null
         transformer = null
         state.value = State.Cancelled
         onNote("Export cancelled")
     }
 
+    /** Partitions clips into non-overlapping lanes so overlapping clips never desync the timeline. */
+    private fun partitionLanes(clips: List<Clip>): List<List<Clip>> {
+        val sorted = clips.sortedWith(compareBy({ it.startMs }, { it.endMs }))
+        val lanes = mutableListOf<MutableList<Clip>>()
+        val laneEnds = mutableListOf<Long>()
+        for (clip in sorted) {
+            val idx = laneEnds.indexOfFirst { it <= clip.startMs }
+            if (idx >= 0) {
+                lanes[idx].add(clip)
+                laneEnds[idx] = clip.endMs
+            } else {
+                lanes.add(mutableListOf(clip))
+                laneEnds.add(clip.endMs)
+            }
+        }
+        return lanes
+    }
+
+    private fun even(v: Int): Int = (v.coerceAtLeast(2)).let { if (it % 2 == 0) it else it + 1 }
+
     private fun buildComposition(project: Project, height: Int, fps: Int): Composition {
         val visible = project.tracks.filter { it.visible }.map { it.id }.toSet()
         val vids = project.videoSequence().filter { it.trackId in visible }
-        val firstSize = vids.firstOrNull()?.uri?.let { MediaProbe.videoSize(context, it) }
-        val srcW = firstSize?.first ?: 1280
-        val srcH = firstSize?.second ?: (1280f * project.ratioH / project.ratioW).toInt().coerceAtLeast(2)
+        val ratioW = project.ratioW.coerceAtLeast(1)
+        val ratioH = project.ratioH.coerceAtLeast(1)
+        val outH = even(height.coerceIn(240, 2160))
+        val outW = even((outH.toFloat() * ratioW / ratioH).toInt())
         val bgHex = project.bgHex.ifBlank { "#090412" }
 
-        val videoSeq = EditedMediaItemSequence.Builder()
+        val sequences = mutableListOf<EditedMediaItemSequence>()
         if (vids.isEmpty()) {
             val dur = if (project.durationMs > 0) project.durationMs else 4000L
-            videoSeq.addItem(imageItem(SolidBase.file(context, srcW, srcH, bgHex), dur))
+            val videoSeq = EditedMediaItemSequence.Builder()
+            videoSeq.addItem(imageItem(SolidBase.file(context, outW, outH, bgHex), dur))
+            sequences.add(videoSeq.build())
         } else {
-            var cursor = 0L
-            for (v in vids) {
-                if (v.startMs > cursor) {
-                    videoSeq.addItem(imageItem(SolidBase.file(context, srcW, srcH, bgHex), v.startMs - cursor))
+            val videoLanes = partitionLanes(vids)
+            videoLanes.forEachIndexed { laneIdx, laneClips ->
+                val videoSeq = EditedMediaItemSequence.Builder()
+                var cursor = 0L
+                for (v in laneClips) {
+                    if (v.startMs > cursor) {
+                        if (laneIdx == 0) {
+                            videoSeq.addItem(imageItem(SolidBase.file(context, outW, outH, bgHex), v.startMs - cursor))
+                        } else {
+                            videoSeq.addGap((v.startMs - cursor) * 1000L)
+                        }
+                    }
+                    val item = if (laneIdx == 0) videoItem(v) else {
+                        // Secondary lane carries only non-desyncing audio; video stays single-composited in lane 0
+                        val resolved = v.uri?.let { MediaProbe.uri(it) } ?: continue
+                        audioItem(v, resolved)
+                    }
+                    videoSeq.addItem(item)
+                    cursor = v.endMs
                 }
-                videoSeq.addItem(videoItem(v))
-                cursor = v.endMs
+                sequences.add(videoSeq.build())
             }
         }
 
-        val sequences = mutableListOf(videoSeq.build())
         project.tracks.filter { it.isAudio && it.visible }.forEach { track ->
             val clips = project.clipsOn(track.id)
                 .filter { it.kind == ClipKind.AUDIO && (!it.uri.isNullOrBlank() || it.sfxPreset.isNotBlank()) }
             if (clips.isEmpty()) return@forEach
-            val seq = EditedMediaItemSequence.Builder()
-            var cursor = 0L
-            for (c in clips) {
-                val resolved = resolveAudioUri(c) ?: continue
-                if (c.startMs > cursor) seq.addGap((c.startMs - cursor) * 1000L)
-                seq.addItem(audioItem(c, resolved))
-                cursor = c.endMs
+            partitionLanes(clips).forEach { laneClips ->
+                val seq = EditedMediaItemSequence.Builder()
+                var cursor = 0L
+                for (c in laneClips) {
+                    val resolved = resolveAudioUri(c) ?: continue
+                    if (c.startMs > cursor) seq.addGap((c.startMs - cursor) * 1000L)
+                    seq.addItem(audioItem(c, resolved))
+                    cursor = c.endMs
+                }
+                sequences.add(seq.build())
             }
-            sequences.add(seq.build())
         }
 
-        val overlays = EffectsFactory.overlayEffects(context, project, srcW, srcH)
+        val overlays = EffectsFactory.overlayEffects(context, project, outW, outH)
         val compEffects = mutableListOf<Effect>()
         compEffects.addAll(overlays)
         if (fps in listOf(24, 30, 60)) {
             compEffects.add(FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat()))
         }
-        compEffects.add(Presentation.createForHeight(height.coerceIn(240, 2160)))
+        compEffects.add(Presentation.createForWidthAndHeight(outW, outH, Presentation.LAYOUT_SCALE_TO_FIT))
         return Composition.Builder(sequences)
             .setEffects(Effects(emptyList(), compEffects))
             .build()
@@ -242,4 +288,3 @@ private object SolidBase {
         return f
     }
 }
-
