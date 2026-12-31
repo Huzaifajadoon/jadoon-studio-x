@@ -57,6 +57,11 @@ import com.jadoonstudio.x.agents.Agents
 import com.jadoonstudio.x.agents.BillingGroup
 import com.jadoonstudio.x.agents.Providers
 import com.jadoonstudio.x.agents.SecretRedactor
+import com.jadoonstudio.x.agents.SpecialistAdapters
+import com.jadoonstudio.x.agents.SpecialistResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import com.jadoonstudio.x.agents.test
 import com.jadoonstudio.x.core.Catalogs
 import com.jadoonstudio.x.core.CommandRegistry
@@ -394,6 +399,10 @@ private fun ApiAgentsTab(vm: StudioViewModel) {
     var rememberKey by remember { mutableStateOf(s.rememberKey) }
     var accessMode by remember { mutableStateOf(s.agentAccessMode) }
     var testing by remember { mutableStateOf(false) }
+    var specPrompt by remember { mutableStateOf("") }
+    var specMediaUrl by remember { mutableStateOf("") }
+    var specRunning by remember { mutableStateOf(false) }
+    val specialistIds = remember { setOf("runway", "kling", "elevenlabs", "deepgram", "assemblyai", "shotstack") }
 
     val selected = Providers.preset(selectedId)
     val list = remember(group) { Providers.byGroup(group) }
@@ -465,6 +474,82 @@ private fun ApiAgentsTab(vm: StudioViewModel) {
                         if (selected.signupUrl.isNotBlank()) {
                             IconAction(Icons.Default.OpenInNew, "Get API Key", tint = XLavender) {
                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(selected.signupUrl))) }
+                            }
+                        }
+                    }
+                    if (selected.id.lowercase() in specialistIds) {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = specPrompt,
+                            onValueChange = { specPrompt = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = {
+                                Text(
+                                    when (selected.id.lowercase()) {
+                                        "elevenlabs" -> "Voice script text"
+                                        "shotstack" -> "Timeline JSON"
+                                        else -> "Prompt (video/caption)"
+                                    },
+                                    fontSize = 11.sp
+                                )
+                            },
+                            singleLine = false,
+                            maxLines = 3,
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
+                        )
+                        if (selected.id.lowercase() in setOf("runway", "deepgram", "assemblyai")) {
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedTextField(
+                                value = specMediaUrl,
+                                onValueChange = { specMediaUrl = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Media URL (https://…)", fontSize = 11.sp) },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        PillButton(
+                            if (specRunning) "Running…" else "Run ${selected.label}",
+                            accent = true,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (!specRunning && apiKey.isNotBlank()) scope.launch {
+                                specRunning = true
+                                val res = withContext(Dispatchers.IO) {
+                                    when (selected.id.lowercase()) {
+                                        "runway" -> SpecialistAdapters.executeJson(
+                                            SpecialistAdapters.buildRunwayRequest(apiKey, specPrompt, specMediaUrl)
+                                        )
+                                        "kling" -> SpecialistAdapters.executeJson(
+                                            SpecialistAdapters.buildKlingRequest(apiKey, specPrompt)
+                                        )
+                                        "elevenlabs" -> {
+                                            val outMp3 = File(context.cacheDir, "eleven_${System.currentTimeMillis()}.mp3")
+                                            SpecialistAdapters.executeAudio(
+                                                SpecialistAdapters.buildElevenLabsRequest(apiKey, "", specPrompt),
+                                                outMp3
+                                            )
+                                        }
+                                        "deepgram" -> SpecialistAdapters.executeJson(
+                                            SpecialistAdapters.buildDeepgramUrlRequest(apiKey, specMediaUrl)
+                                        )
+                                        "assemblyai" -> SpecialistAdapters.executeJson(
+                                            SpecialistAdapters.buildAssemblyAiRequest(apiKey, specMediaUrl)
+                                        )
+                                        else -> SpecialistAdapters.executeJson(
+                                            SpecialistAdapters.buildShotstackRequest(apiKey, specPrompt.ifBlank { "{"tracks":[]}" })
+                                        )
+                                    }
+                                }
+                                when (res) {
+                                    is SpecialistResult.Json -> vm.notify("${selected.label}: ${res.body.take(120)}")
+                                    is SpecialistResult.AudioFile -> vm.notify("Saved voiceover: ${res.file.name}")
+                                    is SpecialistResult.Error -> vm.notify("${selected.label} error: ${res.message}")
+                                }
+                                specRunning = false
+                            } else if (apiKey.isBlank()) {
+                                vm.notify("Paste your ${selected.label} API key first")
                             }
                         }
                     }
