@@ -26,8 +26,10 @@ suspend fun Providers.chat(
     system: String,
     user: String
 ): String = withContext(Dispatchers.IO) {
-    require(apiKey.isNotBlank()) { "API key is empty — add one in Settings or use Jadoon Local" }
-    val base = baseUrl.trim().trimEnd('/')
+        val base = baseUrl.trim().trimEnd('/')
+    val isLoopback = base.startsWith("http://127.0.0.1") || base.startsWith("http://localhost")
+    require(apiKey.isNotBlank() || isLoopback) { "API key is empty — add one in Settings or use Jadoon Local" }
+
     require(base.startsWith("https://") || base.startsWith("http://")) {
         "Endpoint must start with https:// (got '${base.take(40)}')"
     }
