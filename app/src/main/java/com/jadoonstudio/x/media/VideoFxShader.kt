@@ -32,7 +32,7 @@ class VideoFxShader(
     private val sharpen: Float,
     private val grain: Float,
     private val chromaEnabled: Boolean,
-    private val chromaColorHex: String,
+    private val chromaHex: String,
     private val chromaTolerance: Float,
     private val chromaFeather: Float,
     private val chromaSpill: Float,
@@ -47,7 +47,7 @@ class VideoFxShader(
             sharpen = sharpen,
             grain = grain,
             chromaEnabled = chromaEnabled,
-            chromaColorHex = chromaColorHex,
+            chromaHex = chromaHex,
             chromaTolerance = chromaTolerance,
             chromaFeather = chromaFeather,
             chromaSpill = chromaSpill,
@@ -77,7 +77,7 @@ class VideoFxShader(
             blendMode: String
         ): Boolean {
             val bm = blendMode.trim().lowercase()
-            val hasBlend = bm.isNotEmpty() && bm != "normal"
+            val hasBlend = bm.isNotEmpty() && bm != "normal" && bm != "source-over"
             return blur > 0.05f || vignette > 0.1f || sharpen > 0.1f || grain > 0.1f || chromaEnabled || hasBlend
         }
 
@@ -87,7 +87,7 @@ class VideoFxShader(
             sharpen = clip.sharpen.coerceIn(0f, 100f),
             grain = clip.grain.coerceIn(0f, 100f),
             chromaEnabled = clip.chromaEnabled,
-            chromaColorHex = clip.chromaColorHex.ifBlank { "#00FF00" },
+            chromaHex = clip.chromaHex.ifBlank { "#00FF00" },
             chromaTolerance = clip.chromaTolerance.coerceIn(1f, 100f),
             chromaFeather = clip.chromaFeather.coerceIn(0f, 50f),
             chromaSpill = clip.chromaSpill.coerceIn(0f, 100f),
@@ -104,7 +104,7 @@ private class VideoFxShaderProgram(
     private val sharpen: Float,
     private val grain: Float,
     private val chromaEnabled: Boolean,
-    chromaColorHex: String,
+    chromaHex: String,
     private val chromaTolerance: Float,
     private val chromaFeather: Float,
     private val chromaSpill: Float,
@@ -118,7 +118,7 @@ private class VideoFxShaderProgram(
     private var texH = 1f
 
     init {
-        val parsed = runCatching { Color.parseColor(chromaColorHex) }.getOrDefault(Color.GREEN)
+        val parsed = runCatching { Color.parseColor(chromaHex) }.getOrDefault(Color.GREEN)
         keyRgb = floatArrayOf(
             Color.red(parsed) / 255f,
             Color.green(parsed) / 255f,
@@ -296,4 +296,3 @@ private class VideoFxShaderProgram(
         """
     }
 }
-
