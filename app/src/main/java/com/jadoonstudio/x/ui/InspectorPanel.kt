@@ -24,15 +24,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.jadoonstudio.x.StudioViewModel
 import com.jadoonstudio.x.core.Catalogs
 import com.jadoonstudio.x.core.ClipKind
 import com.jadoonstudio.x.core.EASING_PRESETS
 import com.jadoonstudio.x.core.Luts
+import com.jadoonstudio.x.media.AutoCaptions
 
 private val SWATCHES = listOf("#FFFFFF", "#07030D", "#9B5CFF", "#D6BCFF", "#34D399", "#FBBF24", "#F87171", "#38BDF8")
 
@@ -46,6 +53,33 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
     val clip = state.selected
     val tabs = listOf("Transform", "Color & FX", "Text", "Crop & Mask", "Audio & SFX", "Motion", "Actions")
     var tab by remember { mutableIntStateOf(0) }
+    var showScope by remember { mutableStateOf(false) }
+    var isDictating by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    fun startDictation() {
+        isDictating = true
+        AutoCaptions.listenOnce(
+            context = context,
+            onResult = { line ->
+                isDictating = false
+                AutoCaptions.toScriptCommand(listOf(line))?.let { cmd ->
+                    vm.execute(cmd)
+                    vm.notify("Caption added: $line")
+                }
+            },
+            onError = { msg ->
+                isDictating = false
+                vm.notify(msg)
+            }
+        )
+    }
+
+    val micLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startDictation() else vm.notify("Microphone permission required for voice captions")
+    }
 
     if (clip == null) {
         EmptyHint(
@@ -97,6 +131,12 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                 }
 
                 1 -> { // Color, VFX, FX & Chroma Key
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        XChip(if (showScope) "Hide RGB Scope" else "Show RGB Scope", showScope) { showScope = !showScope }
+                    }
+                    if (showScope) {
+                        RgbHistogramScope(sourceFrame = null)
+                    }
                     LiveLutStrip(
                         sourceFrame = null,
                         selectedLut = clip.lut,
@@ -161,6 +201,12 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             XChip("Bold", clip.bold) { vm.execute("clip.text id=$id bold=${!clip.bold}") }
                             XChip("Pill BG", clip.bgColorHex.isNotBlank()) {
                                 vm.execute("clip.text id=$id bg=${if (clip.bgColorHex.isBlank()) "#160C28" else "\"\""}")
+                            }
+                            XChip(if (isDictating) "Listening…" else "Dictate Captions", isDictating) {
+                                if (!isDictating) {
+                                    val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                    if (hasMic) startDictation() else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
                             }
                         }
                         ColorRow("Text Color", clip.textColorHex) { vm.execute("clip.text id=$id color=$it") }
