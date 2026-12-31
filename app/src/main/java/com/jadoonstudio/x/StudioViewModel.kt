@@ -41,14 +41,6 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
     val macroStore = MacroStoreImpl(app)
 
     val engine = Engine(this)
-    val preview = PreviewController(app, engine, viewModelScope)
-    val exporter = ExportManager(app, viewModelScope) { notify(it) }
-    val crew = Crew(
-        engine, viewModelScope,
-        settings = { settings.crewSettings() },
-        onPlan = { _plans.value = crew.plans() },
-        onNote = { notify(it) }
-    )
 
     private val _editorState = MutableStateFlow(engine.state)
     val editorState: StateFlow<EditorState> = _editorState
@@ -61,6 +53,15 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
 
     private val _plans = MutableStateFlow<List<AgentPlan>>(emptyList())
     val plans: StateFlow<List<AgentPlan>> = _plans
+
+    val preview = PreviewController(app, engine, viewModelScope)
+    val exporter = ExportManager(app, viewModelScope) { notify(it) }
+    val crew: Crew = Crew(
+        engine, viewModelScope,
+        settings = { settings.crewSettings() },
+        onPlan = { _plans.value = crew.plans() },
+        onNote = { notify(it) }
+    )
 
     private val _projectList = MutableStateFlow(projectStore.list())
     val projectList: StateFlow<List<ProjectStore.Entry>> = _projectList
