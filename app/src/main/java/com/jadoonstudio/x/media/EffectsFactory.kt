@@ -23,8 +23,9 @@ import com.jadoonstudio.x.core.interpolate
  * Rotation convention: Clip.rotation is clockwise degrees (Compose style);
  * Media3 rotates counterclockwise, so it is negated here.
  *
- * Phase 3 scope (not yet applied to raw video frames): spatial blur, vignette,
- * sharpen, grain, chroma key, and blend modes on VIDEO layers.
+ * Phase 7: also attaches VideoFxShader (custom GLSL ES 2.0 fragment shader)
+ * for blur, sharpen, vignette, grain, chroma key, and stylized blend curves
+ * identically in both ExoPlayer preview and Transformer export.
  */
 object EffectsFactory {
 
@@ -56,6 +57,9 @@ object EffectsFactory {
                     )
                 )
             )
+        }
+        if (VideoFxShader.isActive(clip)) {
+            out.add(VideoFxShader.fromClip(clip))
         }
         if (clip.cropT > 0f || clip.cropB > 0f || clip.cropL > 0f || clip.cropR > 0f) {
             out.add(
