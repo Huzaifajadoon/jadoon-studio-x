@@ -38,8 +38,7 @@ interface EngineHost {
 /**
  * The single execution path for EVERYTHING: buttons, sliders, palette, macros,
  * agents, deep links and broadcasts all call [execute]. Undo/redo, macro
- * recording and transactions live here, Android-free. Command implementations
- * are grouped in EngineClips.kt / EngineMisc.kt.
+ * recording, silent typo fallback, and transactions live here, Android-free.
  */
 class Engine(internal val host: EngineHost) {
 
@@ -124,8 +123,16 @@ class Engine(internal val host: EngineHost) {
         return results
     }
 
+    /**
+     * Exact valid commands execute directly without touching [TypoCorrector].
+     * Only unknown verbs fall back silently to typo/alias repair so the user
+     * gets a smooth experience without exposing any translation layer.
+     */
     fun execute(line: String): CmdResult {
-        val parsed = CommandParser.parse(line) ?: return CmdResult(true, "")
+        val raw = CommandParser.parse(line) ?: return CmdResult(true, "")
+        val parsed = if (CommandRegistry.isValid(raw.verb)) raw else {
+            TypoCorrector.repair(line)?.let { CommandParser.parse(it) } ?: raw
+        }
         val verb = parsed.verb
         if (recordingName != null && verb in EDITABLE && macroDepth == 0) recording.add(parsed.raw)
         return try {
@@ -197,6 +204,7 @@ class Engine(internal val host: EngineHost) {
             "macro.delete" -> { host.macros().delete(p.str("name", p.positional)); return ok("Macro deleted") }
         }
         extraCmd(verb, p)?.let { return it }
+        extraProCmd(verb, p)?.let { return it }
         if (verb.startsWith("clip.") || verb.startsWith("kf.")) return clipCmd(verb, p)
         return miscCmd(verb, p)
     }
@@ -228,14 +236,21 @@ class Engine(internal val host: EngineHost) {
 
     companion object {
         val EDITABLE = setOf(
-            "project.rename", "project.ratio", "project.meta", "import.media",
-            "clip.add", "clip.delete", "clip.duplicate", "clip.split", "clip.trim",
-            "clip.move", "clip.resize", "clip.speed", "clip.volume", "clip.mute",
-            "clip.text", "clip.shape", "clip.transform", "clip.crop", "clip.color",
-            "clip.name", "clip.fade", "kf.add", "kf.clear", "kf.easing",
+            "project.rename", "project.ratio", "project.bg", "project.fps", "project.meta", "import.media",
+            "clip.add", "clip.delete", "clip.duplicate", "clip.split", "clip.split_all", "clip.trim",
+            "clip.trim_left", "clip.trim_right", "clip.move", "clip.resize", "clip.speed", "clip.volume",
+            "clip.mute", "clip.text", "clip.shape", "clip.transform", "clip.crop", "clip.color",
+            "clip.vfx", "clip.fx", "clip.chroma", "clip.blend", "clip.mask", "clip.transition",
+            "clip.anim", "clip.name", "clip.fade", "clip.reset", "clip.extract_audio",
+            "clip.group", "clip.ungroup", "clip.layer_up", "clip.layer_down",
+            "kf.add", "kf.clear", "kf.easing",
+            "audio.preset", "audio.eq", "audio.pan", "audio.fade", "audio.isolate",
+            "audio.duck", "audio.normalize", "sfx.add",
             "track.add", "track.rename", "track.toggle", "track.lock", "track.delete",
-            "timeline.ripple", "captions.import", "captions.script", "captions.style",
-            "captions.shift"
+            "timeline.ripple", "timeline.snap", "timeline.beats",
+            "marker.add", "marker.clear",
+            "captions.import", "captions.script", "captions.style", "captions.shift"
         )
     }
 }
+
