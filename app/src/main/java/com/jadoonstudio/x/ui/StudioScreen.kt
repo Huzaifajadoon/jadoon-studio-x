@@ -123,7 +123,7 @@ fun StudioScreen(
             )
             PillButton("✦ AI", accent = true, onClick = onAgents)
             IconAction(Icons.AutoMirrored.Filled.Undo, "Undo", tint = if (vm.engine.canUndo) XText else XMuted) { vm.execute("undo") }
-            IconAction(Icons.Default.Redo, "Redo", tint = if (vm.engine.canRedo) XText else XMuted) { vm.execute("redo") }
+            IconAction(Icons.AutoMirrored.Filled.Redo, "Redo", tint = if (vm.engine.canRedo) XText else XMuted) { vm.execute("redo") }
             IconAction(Icons.Default.Save, "Save", tint = XLavender) { vm.execute("project.save") }
             IconAction(Icons.Default.Terminal, "Commands", tint = XText, onClick = onPalette)
             IconAction(Icons.Default.FileDownload, "Export", tint = XGreen, onClick = onExport)
