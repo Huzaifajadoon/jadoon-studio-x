@@ -159,7 +159,7 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
                             if (parsed != null && CommandRegistry.isValid(parsed.verb)) {
                                 runLine(query)
                             } else {
-                                results.getOrNull(selected)?.let { runLine(it.example.ifBlank { it.id }) }
+                                results.getOrNull(selected)?.let { query = it.example.ifBlank { [invalid URL] } }
                                     ?: runLine(query, closeOnSuccess = false)
                             }
                         }
