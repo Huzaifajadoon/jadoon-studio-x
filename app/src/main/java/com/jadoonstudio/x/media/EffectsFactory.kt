@@ -2,10 +2,16 @@ package com.jadoonstudio.x.media
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.annotation.OptIn
 import androidx.media3.common.Effect
+import androidx.media3.common.OverlaySettings
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.Crop
-import androidx.media3.effect.OverlaySettings
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.StaticOverlaySettings
+import androidx.media3.effect.TextureOverlay
+import com.google.common.collect.ImmutableList
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.effect.SingleColorLut
@@ -27,6 +33,7 @@ import com.jadoonstudio.x.core.interpolate
  * for blur, sharpen, vignette, grain, chroma key, and stylized blend curves
  * identically in both ExoPlayer preview and Transformer export.
  */
+@OptIn(UnstableApi::class)
 object EffectsFactory {
 
     /** Full GPU color cube + crop + transform for one video clip (no resize). */
@@ -88,10 +95,11 @@ object EffectsFactory {
     fun overlayEffects(context: Context, project: Project, videoW: Int, videoH: Int): List<Effect> {
         val visibleTracks = project.tracks.filter { it.visible }.map { it.id }.toSet()
         val order = project.tracks.withIndex().associate { (i, t) -> t.id to i }
-        return project.clips
+        val overlays: List<TextureOverlay> = project.clips
             .filter { it.kind in setOf(ClipKind.TEXT, ClipKind.SHAPE, ClipKind.IMAGE) && it.trackId in visibleTracks }
             .sortedWith(compareBy({ order[it.trackId] ?: 0 }, { it.startMs }))
             .map { ClipOverlay(context, it, videoW, videoH) }
+        return if (overlays.isEmpty()) emptyList() else listOf(OverlayEffect(ImmutableList.copyOf(overlays)))
     }
 
     fun resize(height: Int): Effect = Presentation.createForHeight(height.coerceIn(240, 2160))
@@ -118,7 +126,7 @@ object EffectsFactory {
             val ms = presentationTimeUs / 1000L
             val active = ms >= clip.startMs && ms < clip.endMs
             if (!active) {
-                return OverlaySettings.Builder().setAlphaScale(0f).build()
+                return StaticOverlaySettings.Builder().setAlphaScale(0f).build()
             }
             val localMs = (ms - clip.startMs).coerceAtLeast(0L)
             val remMs = (clip.endMs - ms).coerceAtLeast(0L)
@@ -160,7 +168,7 @@ object EffectsFactory {
             }
 
             val finalScale = (xf.scale * scaleMul).coerceAtLeast(0.01f)
-            return OverlaySettings.Builder()
+            return StaticOverlaySettings.Builder()
                 .setAlphaScale(alpha.coerceIn(0f, 1f))
                 .setBackgroundFrameAnchor(
                     ((xf.x + dx) * 2f).coerceIn(-1f, 1f),
@@ -173,4 +181,3 @@ object EffectsFactory {
         }
     }
 }
-
