@@ -42,8 +42,7 @@ fun parseMs(s: String): Long? {
 }
 
 object CommandParser {
-    private val TOKEN = Regex(""""[^"]*"|\S+""")
-
+    private val TOKEN = Regex("""[^\s="]+="[^"]*"|"[^"]*"|\S+""")
     fun parse(line: String): Parsed? {
         val raw = line.trim()
         if (raw.isEmpty() || raw.startsWith("#")) return null
