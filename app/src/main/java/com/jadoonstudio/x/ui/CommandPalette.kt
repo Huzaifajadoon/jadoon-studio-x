@@ -231,7 +231,7 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
                         Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (i == selected) XSurface2 else XSurface)
-                            .clickable { runLine(spec.example.ifBlank { spec.id }) }
+                            .clickable { query = spec.example.ifBlank { [invalid URL] } }
                             .padding(12.dp)
                     ) {
                         Row {
