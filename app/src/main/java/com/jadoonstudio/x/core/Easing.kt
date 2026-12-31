@@ -14,11 +14,12 @@ val EASING_PRESETS = listOf(
     EasingPreset("smooth", "Smooth", listOf(0.22f, 1f, 0.36f, 1f)),
     EasingPreset("snappy", "Snappy", listOf(0.16f, 1f, 0.3f, 1f)),
     EasingPreset("overshoot", "Overshoot", listOf(0.34f, 1.56f, 0.64f, 1f)),
+    EasingPreset("dramatic", "Dramatic", listOf(0.85f, 0f, 0.15f, 1f)),
     EasingPreset("spring", "Spring", listOf(0.175f, 0.885f, 0.32f, 1.275f))
 )
 
 fun easingCurve(id: String): List<Float> =
-    EASING_PRESETS.firstOrNull { it.id == id }?.curve ?: listOf(0.42f, 0f, 0.58f, 1f)
+    EASING_PRESETS.firstOrNull { it.id == id.lowercase() }?.curve ?: listOf(0.42f, 0f, 0.58f, 1f)
 
 /** Cubic-bezier easing evaluated on [0..1] via Newton iteration. */
 fun evalCubicBezier(tIn: Float, curve: List<Float>): Float {
@@ -64,3 +65,4 @@ fun interpolate(clip: Clip, localSec: Float): Xf {
         opacity = (a.opacity + (b.opacity - a.opacity) * e).coerceIn(0f, 1f)
     )
 }
+
