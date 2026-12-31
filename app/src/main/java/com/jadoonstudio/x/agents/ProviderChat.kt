@@ -60,7 +60,9 @@ private fun openAiChat(base: String, model: String, key: String, system: String,
         .put("messages", JSONArray()
             .put(JSONObject().put("role", "system").put("content", system))
             .put(JSONObject().put("role", "user").put("content", user)))
-    val json = post(url, body, mapOf("Authorization" to "Bearer $key"))
+        val headers = if (key.isNotBlank()) mapOf("Authorization" to "Bearer $key") else emptyMap()
+    val json = post(url, body, headers)
+    
     val choices = json.optJSONArray("choices")
     val content = choices?.optJSONObject(0)?.optJSONObject("message")?.optString("content")
     if (content.isNullOrBlank()) throw IOException("provider returned an empty completion")
