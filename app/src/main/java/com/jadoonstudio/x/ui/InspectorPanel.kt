@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import android.Manifest
+import android.graphics.Bitmap
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +42,9 @@ import com.jadoonstudio.x.core.ClipKind
 import com.jadoonstudio.x.core.EASING_PRESETS
 import com.jadoonstudio.x.core.Luts
 import com.jadoonstudio.x.media.AutoCaptions
+import com.jadoonstudio.x.media.FrameGrab
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val SWATCHES = listOf("#FFFFFF", "#07030D", "#9B5CFF", "#D6BCFF", "#34D399", "#FBBF24", "#F87171", "#38BDF8")
 
@@ -54,6 +59,15 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
     val tabs = listOf("Transform", "Color & FX", "Text", "Crop & Mask", "Audio & SFX", "Motion", "Actions")
     var tab by remember { mutableIntStateOf(0) }
     var showScope by remember { mutableStateOf(false) }
+    var liveFrame by remember { mutableStateOf<Bitmap?>(null) }
+    val frameKey = "${state.project.id}|${(state.playheadMs / 250L)}|${clip.lut}|${clip.brightness}|${clip.contrast}|${clip.saturation}"
+    LaunchedEffect(tab, showScope, frameKey) {
+        if (tab == 1) {
+            liveFrame = withContext(Dispatchers.Default) {
+                runCatching { FrameGrab.grab(context, state.project, state.playheadMs, targetHeight = 160) }.getOrNull()
+            }
+        }
+    }
     var isDictating by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
@@ -115,6 +129,8 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                 0 -> { // Transform & Blend
                     CommandSlider(vm, "Scale", clip.scale, 0.05f..4f, { "%.2fx".format(it) }) { "clip.transform id=$id scale=$it" }
                     CommandSlider(vm, "Rotation", clip.rotation, -180f..180f, { "${it.toInt()}°" }) { "clip.transform id=$id rot=$it" }
+                    CommandSlider(vm, "Tilt X (3D)", clip.tiltX, -60f..60f, { "${it.toInt()}°" }) { "clip.transform id=$id tiltx=$it" }
+                    CommandSlider(vm, "Tilt Y (3D)", clip.tiltY, -60f..60f, { "${it.toInt()}°" }) { "clip.transform id=$id tilty=$it" }
                     CommandSlider(vm, "Opacity", clip.opacity, 0f..1f, { "${(it * 100).toInt()}%" }) { "clip.transform id=$id opacity=$it" }
                     CommandSlider(vm, "Position X", clip.offsetX, -0.5f..0.5f) { "clip.transform id=$id x=$it" }
                     CommandSlider(vm, "Position Y", clip.offsetY, -0.5f..0.5f) { "clip.transform id=$id y=$it" }
@@ -135,10 +151,10 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                         XChip(if (showScope) "Hide RGB Scope" else "Show RGB Scope", showScope) { showScope = !showScope }
                     }
                     if (showScope) {
-                        RgbHistogramScope(sourceFrame = null)
+                        RgbHistogramScope(sourceFrame = liveFrame)
                     }
                     LiveLutStrip(
-                        sourceFrame = null,
+                        sourceFrame = liveFrame,
                         selectedLut = clip.lut,
                         onSelect = { lutId -> vm.execute("clip.color id=$id lut=$lutId") }
                     )
