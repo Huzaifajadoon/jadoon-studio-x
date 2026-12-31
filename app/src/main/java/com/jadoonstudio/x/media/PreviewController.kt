@@ -3,9 +3,23 @@ package com.jadoonstudio.x.media
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
+import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.BaseAudioProcessor
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
 import com.jadoonstudio.x.core.Clip
 import com.jadoonstudio.x.core.ClipKind
 import com.jadoonstudio.x.core.Engine
@@ -27,18 +41,36 @@ import kotlin.math.abs
  *
  * All methods must be called from the main thread.
  */
+@OptIn(UnstableApi::class)
 class PreviewController(
     private val context: Context,
     private val engine: Engine,
     private val scope: CoroutineScope
 ) {
-    val videoPlayer: ExoPlayer = ExoPlayer.Builder(context).build()
+    private val videoAudioDsp = LiveAudioDspProcessor()
+    val videoPlayer: ExoPlayer = buildDspPlayer(videoAudioDsp)
 
     // Keep public primary audioPlayer reference for backward compatibility
-    private val audioPool: List<ExoPlayer> = List(MAX_AUDIO_PLAYERS) {
-        ExoPlayer.Builder(context).build().apply { playWhenReady = false }
+    private val audioDsps: List<LiveAudioDspProcessor> = List(MAX_AUDIO_PLAYERS) { LiveAudioDspProcessor() }
+    private val audioPool: List<ExoPlayer> = List(MAX_AUDIO_PLAYERS) { i ->
+        buildDspPlayer(audioDsps[i]).apply { playWhenReady = false }
     }
     val audioPlayer: ExoPlayer get() = audioPool.first()
+
+    private fun buildDspPlayer(dsp: LiveAudioDspProcessor): ExoPlayer {
+        val rf = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setAudioProcessors(arrayOf(dsp))
+                .build()
+        }
+        return ExoPlayer.Builder(context, rf).build()
+    }
 
     private val slotClipId = arrayOfNulls<String>(MAX_AUDIO_PLAYERS)
     private val slotSpeed = FloatArray(MAX_AUDIO_PLAYERS) { 1f }
@@ -127,7 +159,8 @@ class PreviewController(
             }
             if (abs(videoPlayer.currentPosition - sourceMs) > 150) videoPlayer.seekTo(sourceMs)
         }
-        // Live audio envelope on video clip itself
+        // Live audio DSP + envelope on video clip itself
+        videoAudioDsp.updateFrom(active)
         videoPlayer.volume = computePreviewVolume(active, ms)
         videoPlayer.playWhenReady = state.playing
     }
@@ -196,6 +229,7 @@ class PreviewController(
                 }
                 if (abs(player.currentPosition - sourceMs) > 200) player.seekTo(sourceMs)
             }
+            audioDsps[i].updateFrom(clip)
             player.volume = computePreviewVolume(clip, ms)
             player.playWhenReady = state.playing
         }
@@ -217,7 +251,9 @@ class PreviewController(
 
     private fun fxKey(c: Clip): String =
         "${c.lut}|${c.brightness}|${c.contrast}|${c.saturation}|${c.hue}|${c.temperature}|${c.tint}|" +
-            "${c.fxPreset}|${c.cropT}|${c.cropB}|${c.cropL}|${c.cropR}|${c.scale}|${c.rotation}|${c.flipH}|${c.flipV}"
+            "${c.fxPreset}|${c.blur}|${c.vignette}|${c.sharpen}|${c.grain}|" +
+            "${c.chromaEnabled}|${c.chromaColorHex}|${c.chromaTolerance}|${c.chromaFeather}|${c.chromaSpill}|" +
+            "${c.blendMode}|${c.cropT}|${c.cropB}|${c.cropL}|${c.cropR}|${c.scale}|${c.rotation}|${c.flipH}|${c.flipV}"
 
     fun release() {
         stopTicker()
@@ -227,6 +263,107 @@ class PreviewController(
 
     companion object {
         const val MAX_AUDIO_PLAYERS = 4
+    }
+}
+
+/**
+ * Live zero-reprepare 16-bit PCM DSP processor matching ClipAudioProcessor
+ * for real-time EQ, stereo pan, audioPreset, and isolateMode in ExoPlayer preview.
+ */
+@OptIn(UnstableApi::class)
+private class LiveAudioDspProcessor : BaseAudioProcessor() {
+    @Volatile private var lowGain = 1f
+    @Volatile private var midGain = 1f
+    @Volatile private var highGain = 1f
+    @Volatile private var leftPan = 1f
+    @Volatile private var rightPan = 1f
+    @Volatile private var bypass = true
+
+    private val lpState = FloatArray(8)
+    private val hpPrevIn = FloatArray(8)
+    private val hpPrevOut = FloatArray(8)
+    private var sampleRate = 44100
+    private var channels = 2
+
+    private fun dbToLin(db: Float): Float = 10f.pow(db.coerceIn(-18f, 18f) / 20f)
+
+    fun updateFrom(c: Clip) {
+        val noOp = c.pan == 0f && c.eqLow == 0f && c.eqMid == 0f && c.eqHigh == 0f &&
+            (c.audioPreset.isBlank() || c.audioPreset == "flat") &&
+            (c.isolateMode.isBlank() || c.isolateMode == "flat")
+        bypass = noOp
+        if (noOp) return
+
+        var low = c.eqLow
+        var mid = c.eqMid
+        var high = c.eqHigh
+        when (c.audioPreset.lowercase()) {
+            "podcast", "voice" -> { low -= 3f; mid += 3f; high += 2f }
+            "bass", "punch" -> { low += 6f; mid -= 1f }
+            "bright", "crisp" -> { high += 5f; mid += 1f }
+            "warm" -> { low += 3f; mid += 1f; high -= 2f }
+            "radio" -> { low -= 9f; mid += 5f; high -= 6f }
+        }
+        when (c.isolateMode.lowercase()) {
+            "voice" -> { low -= 6f; mid += 3f; high -= 2f }
+            "music" -> { mid -= 3f; low += 2f; high += 2f }
+        }
+        lowGain = dbToLin(low)
+        midGain = dbToLin(mid)
+        highGain = dbToLin(high)
+
+        val p = (c.pan.coerceIn(-100f, 100f) + 100f) / 200f
+        val angle = p * (PI / 2.0)
+        leftPan = (cos(angle) * 1.4142135).toFloat().coerceIn(0f, 1.42f)
+        rightPan = (sin(angle) * 1.4142135).toFloat().coerceIn(0f, 1.42f)
+    }
+
+    override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT || inputAudioFormat.channelCount < 1) {
+            return AudioProcessor.AudioFormat.NOT_SET
+        }
+        sampleRate = inputAudioFormat.sampleRate.coerceAtLeast(8000)
+        channels = inputAudioFormat.channelCount.coerceIn(1, 8)
+        lpState.fill(0f)
+        hpPrevIn.fill(0f)
+        hpPrevOut.fill(0f)
+        return inputAudioFormat
+    }
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val remaining = inputBuffer.remaining()
+        if (remaining == 0) return
+        val out = replaceOutputBuffer(remaining).order(ByteOrder.LITTLE_ENDIAN)
+        inputBuffer.order(ByteOrder.LITTLE_ENDIAN)
+        if (bypass) {
+            out.put(inputBuffer)
+            out.flip()
+            return
+        }
+        val frameCount = remaining / (channels * 2)
+        val lpAlpha = (2.0 * PI * 280.0 / sampleRate).toFloat().coerceIn(0.01f, 0.4f)
+        val hpAlpha = (1.0 / (1.0 + 2.0 * PI * 3200.0 / sampleRate)).toFloat().coerceIn(0.5f, 0.99f)
+        val lg = lowGain
+        val mg = midGain
+        val hg = highGain
+        val lPan = leftPan
+        val rPan = rightPan
+
+        for (f in 0 until frameCount) {
+            for (ch in 0 until channels) {
+                val raw = inputBuffer.short.toFloat() / 32768f
+                val lp = lpState[ch] + lpAlpha * (raw - lpState[ch])
+                lpState[ch] = lp
+                val hp = hpAlpha * (hpPrevOut[ch] + raw - hpPrevIn[ch])
+                hpPrevIn[ch] = raw
+                hpPrevOut[ch] = hp
+                val mid = raw - lp - hp
+                var s = lp * lg + mid * mg + hp * hg
+                if (channels == 2) s *= if (ch == 0) lPan else rPan
+                out.putShort((s.coerceIn(-1f, 1f) * 32767f).toInt().toShort())
+            }
+        }
+        out.flip()
     }
 }
 
