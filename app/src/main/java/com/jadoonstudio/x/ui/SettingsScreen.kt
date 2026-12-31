@@ -79,7 +79,7 @@ fun SettingsScreen(vm: StudioViewModel, onBack: () -> Unit) {
             Modifier.fillMaxWidth().background(XSurface).padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconAction(Icons.Default.ArrowBack, "Back", onClick = onBack)
+            IconAction(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack)
             Text("Settings", color = XText, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(horizontal = 8.dp))
         }
         Column(
