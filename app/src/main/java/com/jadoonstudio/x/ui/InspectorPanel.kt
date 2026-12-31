@@ -58,9 +58,11 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
     val clip = state.selected
     val tabs = listOf("Transform", "Color & FX", "Text", "Crop & Mask", "Audio & SFX", "Motion", "Actions")
     var tab by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
     var showScope by remember { mutableStateOf(false) }
     var liveFrame by remember { mutableStateOf<Bitmap?>(null) }
-    val frameKey = "${state.project.id}|${(state.playheadMs / 250L)}|${clip.lut}|${clip.brightness}|${clip.contrast}|${clip.saturation}"
+    var isDictating by remember { mutableStateOf(false) }
+    val frameKey = "${state.project.id}|${(state.playheadMs / 250L)}|${clip?.lut}|${clip?.brightness}|${clip?.contrast}|${clip?.saturation}"
     LaunchedEffect(tab, showScope, frameKey) {
         if (tab == 1) {
             liveFrame = withContext(Dispatchers.Default) {
@@ -68,8 +70,6 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
             }
         }
     }
-    var isDictating by remember { mutableStateOf(false) }
-    val context = LocalContext.current
 
     fun startDictation() {
         isDictating = true
