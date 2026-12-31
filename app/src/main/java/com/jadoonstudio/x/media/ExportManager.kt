@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Effect
+import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
@@ -38,10 +40,11 @@ import java.io.File
  *    `ClipAudioProcessor` (volume, mute, fadeIn, fadeOut, pan, 3-band EQ, presets, isolateMode).
  *  - Overlays + full Phase 2 GPU color cube + transitionIn/Out envelopes + resize.
  *
- * Honest remaining limits (surfaced clearly to the user):
- *  - per-clip speed remapping is preview-only in Media3 Transformer 1.5.1
- *  - output frame rate follows the source/encoder default
- *  - spatial video blur/vignette/sharpen/grain/chroma key require custom GL shaders (Phase 4)
+ * Phase 7 parity upgrades:
+ *  - Custom GLSL ES 2.0 VideoFxShader renders blur, sharpen, vignette, grain,
+ *    chroma key, and blend grading curves directly in hardware export.
+ *  - Target FPS (24 / 30 / 60) applied via FrameDropEffect when requested.
+ *  - Honest remaining limit: per-clip speed remapping is preview-only in Media3 1.5.1.
  */
 class ExportManager(
     private val context: Context,
@@ -70,7 +73,7 @@ class ExportManager(
                 if (project.clips.any { it.speed != 1f }) {
                     onNote("Note: clip speed is preview-only in Media3 1.5.1 — exporting at original speed")
                 }
-                val composition = withContext(Dispatchers.IO) { buildComposition(project, height) }
+                val composition = withContext(Dispatchers.IO) { buildComposition(project, height, fps) }
                 val file = File(context.cacheDir, "export_${System.currentTimeMillis()}.mp4")
                 outFile = file
                 val t = Transformer.Builder(context)
@@ -124,7 +127,7 @@ class ExportManager(
         onNote("Export cancelled")
     }
 
-    private fun buildComposition(project: Project, height: Int): Composition {
+    private fun buildComposition(project: Project, height: Int, fps: Int): Composition {
         val visible = project.tracks.filter { it.visible }.map { it.id }.toSet()
         val vids = project.videoSequence().filter { it.trackId in visible }
         val firstSize = vids.firstOrNull()?.uri?.let { MediaProbe.videoSize(context, it) }
@@ -164,8 +167,14 @@ class ExportManager(
         }
 
         val overlays = EffectsFactory.overlayEffects(context, project, srcW, srcH)
+        val compEffects = mutableListOf<Effect>()
+        compEffects.addAll(overlays)
+        if (fps in listOf(24, 30, 60)) {
+            compEffects.add(FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat()))
+        }
+        compEffects.add(Presentation.createForHeight(height.coerceIn(240, 2160)))
         return Composition.Builder(sequences)
-            .setEffects(Effects(emptyList(), overlays + Presentation.createForHeight(height.coerceIn(240, 2160))))
+            .setEffects(Effects(emptyList(), compEffects))
             .build()
     }
 
