@@ -238,8 +238,10 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
             mutateClip(c.id) { it.copy(kfCurve = easingCurve(preset)) }
             return ok("Easing $preset")
         }
-        else -> return err("unknown command '$verb'")
-    }
+                else -> {
+            val near = CommandRegistry.specs.filter { it.id.startsWith(verb.substringBefore('.')) }.take(4).joinToString(", ") { it.id }
+            return err("unknown command '$verb'${if (near.isNotBlank()) " — did you mean: $near?" else ""}")
+        }
 }
 
 
