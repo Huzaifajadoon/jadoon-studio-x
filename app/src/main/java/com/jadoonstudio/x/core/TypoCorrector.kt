@@ -150,7 +150,7 @@ object TypoCorrector {
 
     private fun fixArgTypos(rest: String): String {
         if (rest.isBlank() || !rest.contains("=")) return rest
-        val regex = Regex("""\b([a-zA-Z]+)=(""")
+        val regex = Regex("""\b([a-zA-Z]+)=""")
         return regex.replace(rest) { m ->
             val key = m.groupValues[1].lowercase()
             "${ARG_TYPOS[key] ?: m.groupValues[1]}="
@@ -174,4 +174,3 @@ object TypoCorrector {
         return prev[b.length]
     }
 }
-
