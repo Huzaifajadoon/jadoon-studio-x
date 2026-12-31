@@ -131,7 +131,7 @@ object TypoCorrector {
         val best = CommandRegistry.specs
             .map { it.id to levenshtein(parsed.verb, it.id) }
             .minByOrNull { it.second } ?: return null
-        val maxDist = if (parsed.verb.length <= 5) 1 else 3
+            val maxDist = if (parsed.verb.length <= 5) 1 else 2
         if (best.second <= maxDist) {
             return "${best.first} $fixedRest".trim()
         }
