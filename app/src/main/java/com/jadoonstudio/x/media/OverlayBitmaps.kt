@@ -3,28 +3,36 @@ package com.jadoonstudio.x.media
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.LruCache
 import com.jadoonstudio.x.core.Clip
 import com.jadoonstudio.x.core.ClipKind
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
- * Renders TEXT / SHAPE / IMAGE clips into bitmaps for export overlays and
- * frame capture. Design rule: fontSizeSp is "design pixels at 720p", so a
- * 26sp title looks proportionally identical on any export resolution.
+ * Renders TEXT / SHAPE / IMAGE clips into bitmaps for export overlays and frame
+ * capture, honoring every pro text/shape/mask field in Clip.
+ * Design rule: fontSizeSp is "design pixels at 720p", so a 26sp title looks
+ * proportionally identical at any export resolution.
  */
 object OverlayBitmaps {
 
     const val DESIGN_HEIGHT = 720f
 
-    private val cache = LruCache<String, Bitmap>(16)
+    private val cache = LruCache<String, Bitmap>(24)
 
     fun parseColor(hex: String, fallback: Int): Int =
         if (hex.isBlank()) fallback else runCatching { Color.parseColor(hex) }.getOrDefault(fallback)
@@ -38,57 +46,135 @@ object OverlayBitmaps {
         else -> null
     }
 
+    private fun resolveTypeface(family: String, weight: Int, bold: Boolean): Typeface {
+        val isBold = bold || weight >= 600
+        val style = if (isBold) Typeface.BOLD else Typeface.NORMAL
+        return when (family.lowercase().trim()) {
+            "serif", "playfair", "georgia", "merriweather" -> Typeface.create(Typeface.SERIF, style)
+            "mono", "monospace", "jetbrains", "code", "courier" -> Typeface.create(Typeface.MONOSPACE, style)
+            "condensed", "impact", "anton", "oswald" -> Typeface.create("sans-serif-condensed", style)
+            "display", "black" -> Typeface.create("sans-serif-black", if (bold) Typeface.BOLD else Typeface.NORMAL)
+            "light", "thin" -> Typeface.create("sans-serif-light", Typeface.NORMAL)
+            else -> Typeface.create(Typeface.SANS_SERIF, style)
+        }
+    }
+
     fun text(clip: Clip, videoH: Int): Bitmap {
-        val fontPx = clip.fontSizeSp * videoH / DESIGN_HEIGHT
-        val key = "t|${clip.text}|${clip.textColorHex}|${clip.bgColorHex}|$fontPx|${clip.bold}|$videoH"
+        val scale = videoH / DESIGN_HEIGHT
+        val fontPx = (clip.fontSizeSp * scale).coerceAtLeast(4f)
+        val strokePx = (clip.strokeWidth * scale).coerceAtLeast(0f)
+        val glowPx = (clip.glowBlur * scale).coerceAtLeast(0f)
+        val shadowPx = (clip.shadowBlur * scale).coerceAtLeast(0f)
+        val cornerPx = (clip.cornerRadius * scale).coerceAtLeast(0f)
+        val key = "t|${clip.text}|${clip.textColorHex}|${clip.bgColorHex}|$fontPx|${clip.fontFamily}|" +
+            "${clip.fontWeight}|${clip.bold}|${clip.textAlign}|${clip.letterSpacing}|${clip.lineHeight}|" +
+            "$strokePx|${clip.strokeColorHex}|$glowPx|${clip.glowColorHex}|$shadowPx|$cornerPx|${clip.mask}|${clip.maskFeather}|$videoH"
         cache.get(key)?.let { return it }
+
         val lines = clip.text.ifBlank { " " }.split("\n")
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = fontPx
             color = parseColor(clip.textColorHex, Color.WHITE)
-            typeface = if (clip.bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            typeface = resolveTypeface(clip.fontFamily, clip.fontWeight, clip.bold)
+            letterSpacing = (clip.letterSpacing / 20f).coerceIn(-0.2f, 1.5f)
         }
         val fm = paint.fontMetrics
-        val lineH = fm.descent - fm.ascent + fm.leading
-        val pad = fontPx * 0.35f
-        val textW = lines.maxOf { paint.measureText(it) }
+        val baseLineH = fm.descent - fm.ascent + fm.leading
+        val lineH = baseLineH * (clip.lineHeight / 1.2f).coerceIn(0.75f, 3.0f)
         val hasBg = clip.bgColorHex.isNotBlank()
-        val w = max(1, (textW + if (hasBg) pad * 2 else 2f).roundToInt())
-        val h = max(1, (lineH * lines.size + if (hasBg) pad * 2 else 2f).roundToInt())
+        val extraPad = max(strokePx, max(glowPx, shadowPx)) * 1.4f
+        val pad = (if (hasBg) fontPx * 0.35f else 2f) + extraPad
+        val textW = lines.maxOf { paint.measureText(it) }
+        val w = max(1, (textW + pad * 2f).roundToInt())
+        val h = max(1, (lineH * lines.size + pad * 2f).roundToInt())
+
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+
         if (hasBg) {
-            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = parseColor(clip.bgColorHex, Color.BLACK) }
-            c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), fontPx * 0.25f, fontPx * 0.25f, bg)
+            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = parseColor(clip.bgColorHex, Color.BLACK)
+            }
+            val r = if (cornerPx > 0f) cornerPx else fontPx * 0.25f
+            c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, bg)
         }
-        var y = (if (hasBg) pad else 1f) - fm.ascent
+
+        val glowPaint = if (glowPx > 0f) Paint(paint).apply {
+            color = parseColor(clip.glowColorHex, Color.parseColor("#9B5CFF"))
+            maskFilter = BlurMaskFilter(glowPx.coerceIn(0.5f, 40f), BlurMaskFilter.Blur.OUTER)
+        } else null
+
+        val strokePaint = if (strokePx > 0f) Paint(paint).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokePx * 2f
+            strokeJoin = Paint.Join.ROUND
+            color = parseColor(clip.strokeColorHex, Color.BLACK)
+        } else null
+
+        if (shadowPx > 0f) {
+            paint.setShadowLayer(shadowPx.coerceIn(0.5f, 32f), 0f, shadowPx * 0.25f, Color.argb(180, 0, 0, 0))
+        }
+
+        var y = pad - fm.ascent
         for (line in lines) {
-            val x = (w - paint.measureText(line)) / 2f
+            val lw = paint.measureText(line)
+            val x = when (clip.textAlign.lowercase()) {
+                "left" -> pad
+                "right" -> w - pad - lw
+                else -> (w - lw) / 2f
+            }
+            glowPaint?.let { c.drawText(line, x, y, it) }
+            strokePaint?.let { c.drawText(line, x, y, it) }
             c.drawText(line, x, y, paint)
             y += lineH
         }
-        cache.put(key, bmp)
-        return bmp
+
+        val masked = applyMask(bmp, clip.mask, clip.maskFeather * scale, cornerPx)
+        cache.put(key, masked)
+        return masked
     }
 
     fun shape(clip: Clip, videoW: Int, videoH: Int): Bitmap {
+        val scale = videoH / DESIGN_HEIGHT
         val w = max(2, (videoW * 0.4f).roundToInt())
         val h = max(2, (videoH * 0.22f).roundToInt())
-        val key = "s|${clip.shapeColorHex}|$w|$h"
+        val strokePx = (clip.strokeWidth * scale).coerceAtLeast(0f)
+        val cornerPx = (clip.cornerRadius * scale).coerceAtLeast(0f)
+        val key = "s|${clip.shapeType}|${clip.shapeColorHex}|$strokePx|${clip.strokeColorHex}|$cornerPx|${clip.mask}|${clip.maskFeather}|$w|$h"
         cache.get(key)?.let { return it }
+
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = parseColor(clip.shapeColorHex, Color.CYAN) }
-        val r = min(w, h) * 0.08f
-        c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, p)
-        cache.put(key, bmp)
-        return bmp
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = parseColor(clip.shapeColorHex, Color.parseColor("#9B5CFF"))
+            style = Paint.Style.FILL
+        }
+        val inset = strokePx
+        val rect = RectF(inset, inset, w - inset, h - inset)
+        val path = buildShapePath(clip.shapeType, rect, if (cornerPx > 0f) cornerPx else min(w, h) * 0.1f)
+        c.drawPath(path, p)
+
+        if (strokePx > 0f) {
+            val sp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = strokePx * 1.5f
+                color = parseColor(clip.strokeColorHex, Color.WHITE)
+                strokeJoin = Paint.Join.ROUND
+            }
+            c.drawPath(path, sp)
+        }
+
+        val masked = applyMask(bmp, clip.mask, clip.maskFeather * scale, cornerPx)
+        cache.put(key, masked)
+        return masked
     }
 
     fun image(context: Context, clip: Clip, videoW: Int, videoH: Int): Bitmap? {
         val uri = clip.uri ?: return null
+        val scaleFactor = videoH / DESIGN_HEIGHT
         val targetW = (videoW * 0.5f).roundToInt().coerceAtLeast(2)
-        val key = "i|$uri|$targetW"
+        val cornerPx = (clip.cornerRadius * scaleFactor).coerceAtLeast(0f)
+        val key = "i|$uri|$targetW|${clip.mask}|${clip.maskFeather}|$cornerPx"
         cache.get(key)?.let { return it }
         return try {
             val parsed = MediaProbe.uri(uri)
@@ -104,14 +190,95 @@ object OverlayBitmaps {
                 BitmapFactory.decodeStream(it, null, opts)
             } ?: return null
             val scale = targetW.toFloat() / decoded.width
-            val out = Bitmap.createScaledBitmap(
+            val scaled = Bitmap.createScaledBitmap(
                 decoded, targetW, max(1, (decoded.height * scale).roundToInt()), true
             )
-            if (out != decoded) decoded.recycle()
+            if (scaled != decoded) decoded.recycle()
+            val out = applyMask(scaled, clip.mask, clip.maskFeather * scaleFactor, cornerPx)
             cache.put(key, out)
             out
         } catch (e: Exception) {
             null
         }
     }
+
+    private fun buildShapePath(type: String, r: RectF, radius: Float): Path = Path().apply {
+        val cx = r.centerX()
+        val cy = r.centerY()
+        val hw = r.width() / 2f
+        val hh = r.height() / 2f
+        when (type.lowercase()) {
+            "circle" -> addCircle(cx, cy, min(hw, hh), Path.Direction.CW)
+            "oval", "ellipse" -> addOval(r, Path.Direction.CW)
+            "pill" -> {
+                val pr = min(hw, hh)
+                addRoundRect(r, pr, pr, Path.Direction.CW)
+            }
+            "triangle" -> {
+                moveTo(cx, r.top)
+                lineTo(r.right, r.bottom)
+                lineTo(r.left, r.bottom)
+                close()
+            }
+            "diamond" -> {
+                moveTo(cx, r.top)
+                lineTo(r.right, cy)
+                lineTo(cx, r.bottom)
+                lineTo(r.left, cy)
+                close()
+            }
+            "star" -> {
+                val outer = min(hw, hh)
+                val inner = outer * 0.45f
+                for (i in 0 until 10) {
+                    val rad = -PI / 2.0 + i * PI / 5.0
+                    val dist = if (i % 2 == 0) outer else inner
+                    val px = (cx + cos(rad) * dist).toFloat()
+                    val py = (cy + sin(rad) * dist).toFloat()
+                    if (i == 0) moveTo(px, py) else lineTo(px, py)
+                }
+                close()
+            }
+            "line" -> addRect(RectF(r.left, cy - max(2f, hh * 0.12f), r.right, cy + max(2f, hh * 0.12f)), Path.Direction.CW)
+            else -> addRoundRect(r, radius, radius, Path.Direction.CW)
+        }
+    }
+
+    private fun applyMask(src: Bitmap, mask: String, featherPx: Float, cornerPx: Float): Bitmap {
+        val m = mask.lowercase().trim()
+        if (m.isBlank() || m == "none") return src
+        val w = src.width
+        val h = src.height
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawBitmap(src, 0f, 0f, null)
+
+        val maskBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val mc = Canvas(maskBmp)
+        val mp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            if (featherPx > 0.5f) {
+                maskFilter = BlurMaskFilter(featherPx.coerceIn(0.5f, 40f), BlurMaskFilter.Blur.NORMAL)
+            }
+        }
+        val inset = featherPx.coerceAtMost(min(w, h) * 0.2f)
+        val rect = RectF(inset, inset, w - inset, h - inset)
+        val shapeName = when (m) {
+            "circle" -> "circle"
+            "oval", "ellipse" -> "oval"
+            "diamond" -> "diamond"
+            "star" -> "star"
+            "rounded", "round" -> "rect"
+            else -> "rect"
+        }
+        mc.drawPath(buildShapePath(shapeName, rect, if (cornerPx > 0f) cornerPx else min(w, h) * 0.18f), mp)
+
+        val dstIn = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        }
+        canvas.drawBitmap(maskBmp, 0f, 0f, dstIn)
+        maskBmp.recycle()
+        return out
+    }
 }
+
