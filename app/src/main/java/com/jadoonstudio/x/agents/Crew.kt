@@ -137,6 +137,12 @@ class Crew(
             val effectiveMode = if (s.autoApply && s.accessMode == AgentAccessMode.ASK_BEFORE_APPLY) AgentAccessMode.AUTO_ALLOW else s.accessMode
             val decisions = finalCmds.map { it to AgentPermissions.evaluate(it, effectiveMode) }
             val allowedCmds = decisions.filter { it.second != GateDecision.DENY }.map { it.first }
+                        if (effectiveMode == AgentAccessMode.READ_ONLY) {
+                onNote("${plan.title}: Read-Only mode blocked execution (${finalCmds.size} previewed)")
+                onPlan(plan.copy(summary = "${plan.summary} (Read-only mode — preview only)"))
+                return@launch
+                        }
+            
             val allAutoAllow = decisions.isNotEmpty() && decisions.all { it.second == GateDecision.ALLOW }
 
             if (allAutoAllow && s.hasRemote && cmds != null && allowedCmds.isNotEmpty()) {
