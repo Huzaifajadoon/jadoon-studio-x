@@ -1,6 +1,11 @@
 package com.jadoonstudio.x.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,129 +17,162 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jadoonstudio.x.StudioViewModel
+import com.jadoonstudio.x.agents.AgentAccessMode
 import com.jadoonstudio.x.agents.Agents
+import com.jadoonstudio.x.agents.BillingGroup
+import com.jadoonstudio.x.agents.Providers
+import com.jadoonstudio.x.agents.SecretRedactor
+import com.jadoonstudio.x.agents.test
+import com.jadoonstudio.x.core.Catalogs
+import com.jadoonstudio.x.core.CommandRegistry
+import kotlinx.coroutines.launch
 
 /**
- * The 14-agent crew. Every button dispatches an agent.* command; plans list
- * their commands VERBATIM and only apply after explicit approval — the
- * mandatory PLAN → PREVIEW → APPROVE → APPLY flow.
+ * Jadoon AI Studio — the uncluttered mobile command & agent hub.
+ * 4 focused tabs:
+ *  - Commands: ALL 96 commands with 1-tap Copy Single, Run, Copy Category, Copy All & Copy AI Prompt
+ *  - Quick Run: Single/multi-line runner (exact commands execute directly; typos repair silently) + Recipes
+ *  - AI Crew: 14 specialist agents + Director auto-edit + Plan approval
+ *  - API Agents: 55 latest 2026 providers (Free, Free Limit, Paid, Video & Audio AI) + Autonomous Control toggle
  */
 @Composable
 fun AgentsPanel(vm: StudioViewModel, onDismiss: () -> Unit) {
-    val plans by vm.plans.collectAsState()
-    var intent by remember { mutableStateOf("") }
-    val safeIntent = intent.replace("\"", "'")
+    val tabs = listOf("Commands", "Quick Run", "AI Crew", "API Agents")
+    var tab by remember { mutableIntStateOf(0) }
 
-    Column(Modifier.fillMaxSize().background(XBg).padding(16.dp)) {
+    Column(
+        Modifier.fillMaxSize().background(XBg).padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("AI Crew", color = XText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("✦ Jadoon AI", color = XText, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
                 Text(
-                    "${Agents.roles.size} agents · free local brains · optional provider key in Settings",
-                    color = XMuted, fontSize = 12.sp
+                    "${CommandRegistry.specs.size} commands · ${Agents.roles.size} crew · ${Providers.presets.size} providers",
+                    color = XMuted, fontSize = 11.sp
                 )
             }
-            IconAction(Icons.Default.Close, "Close agents", onClick = onDismiss)
+            IconAction(Icons.Default.Close, "Close Jadoon AI", onClick = onDismiss)
         }
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
-            value = intent,
-            onValueChange = { intent = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Intent: e.g. punchy travel reel, moody teal look, vertical…", color = XMuted, fontSize = 13.sp) },
-            singleLine = true,
-            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XCyan, unfocusedBorderColor = XLine)
-        )
-        Spacer(Modifier.height(8.dp))
-        Button(
-            onClick = { vm.execute("agent.auto $safeIntent") },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = XOrange, contentColor = XBg),
-            shape = RoundedCornerShape(12.dp)
-        ) { Text("🎬 Director auto-edit (multi-agent plan)", fontWeight = FontWeight.SemiBold) }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            tabs.forEachIndexed { idx, label ->
+                XChip(label, tab == idx) { tab = idx }
+            }
+        }
         Spacer(Modifier.height(10.dp))
 
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (plans.isNotEmpty()) {
-                item { SectionTitle("Pending plans — review, then approve") }
-                items(plans, key = { it.id }) { plan ->
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(XSurface)
-                            .padding(12.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(plan.title, color = XText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                            Text(plan.source, color = XOrange, fontSize = 11.sp)
-                        }
-                        Text(plan.summary, color = XMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-                        Column(
-                            Modifier.fillMaxWidth().padding(top = 8.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(XSurface2)
-                                .padding(8.dp)
-                        ) {
-                            if (plan.commands.isEmpty()) {
-                                Text("(no changes needed)", color = XMuted, fontSize = 12.sp)
-                            }
-                            plan.commands.forEach { line ->
-                                Text(line, color = XCyan, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                            }
-                        }
-                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { vm.execute("agent.approve id=${plan.id}") },
-                                colors = ButtonDefaults.buttonColors(containerColor = XCyan, contentColor = XBg),
-                                enabled = plan.commands.isNotEmpty()
-                            ) { Text("Approve (${plan.commands.size})", fontWeight = FontWeight.SemiBold, fontSize = 13.sp) }
-                            OutlinedButton(onClick = { vm.execute("agent.reject id=${plan.id}") }) {
-                                Text("Reject", color = XRed, fontSize = 13.sp)
-                            }
-                        }
-                    }
-                }
+        when (tab) {
+            0 -> CommandsTab(vm)
+            1 -> QuickRunTab(vm)
+            2 -> CrewTab(vm)
+            3 -> ApiAgentsTab(vm)
+        }
+    }
+}
+
+@Composable
+private fun CommandsTab(vm: StudioViewModel) {
+    val clipboard = LocalClipboardManager.current
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("All") }
+    val categories = remember { listOf("All") + CommandRegistry.categories() }
+    val items = remember(query, category) {
+        CommandRegistry.search(query).filter { category == "All" || it.category == category }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Search ${CommandRegistry.specs.size} commands…", color = XMuted, fontSize = 13.sp) },
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            categories.forEach { cat -> XChip(cat, category == cat) { category = cat } }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillButton(
+                label = if (category == "All") "Copy All (${items.size})" else "Copy $category",
+                accent = true,
+                modifier = Modifier.weight(1f)
+            ) {
+                clipboard.setText(AnnotatedString(CommandRegistry.exportCommandSet(category)))
+                vm.notify("Copied ${items.size} commands")
             }
-            item { SectionTitle("Ask one agent") }
-            items(Agents.roles, key = { it.id }) { role ->
-                Row(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(XSurface)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(role.emoji, fontSize = 20.sp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(role.label, color = XText, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Text(role.tagline, color = XMuted, fontSize = 11.sp)
-                    }
-                    OutlinedButton(onClick = { vm.execute("agent.run role=${role.id} intent=\"$safeIntent\"") }) {
-                        Text("Ask", color = XCyan, fontSize = 13.sp)
+            PillButton(
+                label = "Copy AI Prompt",
+                primary = true,
+                modifier = Modifier.weight(1f)
+            ) {
+                clipboard.setText(AnnotatedString(CommandRegistry.externalAiPrompt()))
+                vm.notify("Copied full AI instructions")
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            items(items, key = { it.id }) { spec ->
+                val sample = spec.example.ifBlank { spec.id }
+                GlassCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(spec.id, color = XLavender, fontWeight = FontWeight.Bold, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                                Text(spec.category, color = XOrange, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Text(spec.summary, color = XText, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                            if (spec.args.isNotBlank()) {
+                                Text(sample, color = XMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 3.dp))
+                            }
+                        }
+                        IconAction(Icons.Default.ContentCopy, "Copy command", tint = XLavender) {
+                            clipboard.setText(AnnotatedString(sample))
+                            vm.notify("Copied: $sample")
+                        }
+                        IconAction(Icons.Default.PlayArrow, "Run command", tint = XGreen) {
+                            vm.execute(sample)
+                        }
                     }
                 }
             }
@@ -142,3 +180,338 @@ fun AgentsPanel(vm: StudioViewModel, onDismiss: () -> Unit) {
         }
     }
 }
+
+@Composable
+private fun QuickRunTab(vm: StudioViewModel) {
+    val clipboard = LocalClipboardManager.current
+    var input by remember { mutableStateOf("") }
+    var blocks by remember { mutableStateOf<List<CommandBlock>>(emptyList()) }
+    var blockSeq by remember { mutableIntStateOf(0) }
+
+    fun pushBlock(cmdText: String, outText: String, ok: Boolean, label: String) {
+        val id = "b${++blockSeq}"
+        val status = if (ok) CommandBlockStatus.APPLIED else CommandBlockStatus.FAILED
+        blocks = listOf(CommandBlock(id, cmdText, outText, status, label)) + blocks.take(19)
+    }
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            GlassCard {
+                Text("Run Commands (Single or Multi-Line)", color = XText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Type one command per line. Exact commands run instantly.", color = XMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    modifier = Modifier.fillMaxWidth().height(112.dp),
+                    placeholder = { Text("project.ratio ratio=9:16\nclip.color lut=cinema-pro\nsfx.add preset=whoosh-tight", color = XMuted, fontSize = 12.sp, fontFamily = FontFamily.Monospace) },
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton("Run Batch", primary = true, modifier = Modifier.weight(1f)) {
+                        val lines = input.lines().map { it.trim() }.filter { it.isNotBlank() }
+                        if (lines.isEmpty()) vm.notify("Enter a command first")
+                        else {
+                            val results = vm.engine.executeBatch(lines, "Jadoon AI")
+                            val okCount = results.count { it.ok }
+                            pushBlock(
+                                lines.joinToString("
+"),
+                                results.joinToString("
+") { if (it.ok) "✓ ${it.message}" else "✗ ${it.message}" },
+                                okCount == results.size,
+                                "Quick Run"
+                            )
+                            vm.notify("Applied $okCount/${results.size} command(s)")
+                        }
+                    }
+                    PillButton("Copy", accent = true) {
+                        clipboard.setText(AnnotatedString(input))
+                        vm.notify("Copied command block")
+                    }
+                }
+            }
+        }
+        item { SectionTitle("1-Tap Starter Recipes") }
+        items(Catalogs.AI_RECIPES, key = { it.id }) { recipe ->
+            val block = recipe.commands.joinToString("\n")
+            GlassCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(recipe.label, color = XText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(recipe.description, color = XMuted, fontSize = 11.sp)
+                    }
+                    IconAction(Icons.Default.ContentCopy, "Copy recipe", tint = XLavender) {
+                        clipboard.setText(AnnotatedString(block))
+                        vm.notify("Copied ${recipe.label}")
+                    }
+                    PillButton("Run", primary = true) {
+                        val results = vm.engine.executeBatch(recipe.commands, recipe.label)
+                        val okCount = results.count { it.ok }
+                        pushBlock(
+                            block,
+                            results.joinToString("
+") { if (it.ok) "✓ ${it.message}" else "✗ ${it.message}" },
+                            okCount == results.size,
+                            recipe.label
+                        )
+                        vm.notify("${recipe.label}: $okCount/${results.size} applied")
+                    }
+                }
+                Text(
+                    block,
+                    color = XLavender.copy(alpha = 0.85f),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+        }
+        item {
+            CommandBlocksView(
+                blocks = blocks,
+                modifier = Modifier.height(260.dp),
+                onApprove = { blk ->
+                    val lines = blk.command.lines().map { it.trim() }.filter { it.isNotBlank() }
+                    val res = vm.engine.executeBatch(lines, blk.sourceLabel)
+                    blocks = blocks.map {
+                        if (it.id == blk.id) it.copy(
+                            status = if (res.all { r -> r.ok }) CommandBlockStatus.APPLIED else CommandBlockStatus.FAILED,
+                            output = res.joinToString("
+") { r -> if (r.ok) "✓ ${r.message}" else "✗ ${r.message}" }
+                        ) else it
+                    }
+                },
+                onUndo = { blk ->
+                    vm.execute("undo")
+                    blocks = blocks.map { if (it.id == blk.id) it.copy(status = CommandBlockStatus.UNDONE) else it }
+                },
+                onRerun = { blk ->
+                    val lines = blk.command.lines().map { it.trim() }.filter { it.isNotBlank() }
+                    val res = vm.engine.executeBatch(lines, blk.sourceLabel)
+                    pushBlock(
+                        blk.command,
+                        res.joinToString("
+") { r -> if (r.ok) "✓ ${r.message}" else "✗ ${r.message}" },
+                        res.all { r -> r.ok },
+                        "Re-run"
+                    )
+                }
+            )
+        }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun CrewTab(vm: StudioViewModel) {
+    val plans by vm.plans.collectAsState()
+    var intent by remember { mutableStateOf("") }
+    val safeIntent = intent.replace("\"", "'")
+
+    Column(Modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = intent,
+            onValueChange = { intent = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Goal: e.g. punchy travel reel, moody teal, vertical…", color = XMuted, fontSize = 13.sp) },
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { vm.execute("agent.auto $safeIntent") },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = XPurple, contentColor = XText),
+            shape = RoundedCornerShape(14.dp)
+        ) { Text("🎬 Director Auto-Edit Pipeline", fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.height(8.dp))
+
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (plans.isNotEmpty()) {
+                item { SectionTitle("Pending Plans") }
+                items(plans, key = { it.id }) { plan ->
+                    GlassCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(plan.title, color = XText, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            Text(plan.source, color = XOrange, fontSize = 10.sp)
+                        }
+                        Text(plan.summary, color = XMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                        Column(
+                            Modifier.fillMaxWidth().padding(top = 8.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(XSurface)
+                                .border(1.dp, XLine, RoundedCornerShape(10.dp))
+                                .padding(8.dp)
+                        ) {
+                            plan.commands.forEach { line ->
+                                Text(line, color = XLavender, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                            }
+                        }
+                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { vm.execute("agent.approve id=${plan.id}") },
+                                colors = ButtonDefaults.buttonColors(containerColor = XGreen, contentColor = XBg),
+                                enabled = plan.commands.isNotEmpty()
+                            ) { Text("Approve (${plan.commands.size})", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                            OutlinedButton(onClick = { vm.execute("agent.reject id=${plan.id}") }) {
+                                Text("Reject", color = XRed, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            item { SectionTitle("14 Specialist Agents") }
+            items(Agents.roles, key = { it.id }) { role ->
+                GlassCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(role.emoji, fontSize = 20.sp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(role.label, color = XText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(role.tagline, color = XMuted, fontSize = 11.sp)
+                        }
+                        PillButton("Ask", accent = true) {
+                            vm.execute("agent.run role=${role.id} intent=\"$safeIntent\"")
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun ApiAgentsTab(vm: StudioViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val s = vm.settings
+    var group by remember { mutableStateOf<BillingGroup?>(null) }
+    var selectedId by remember { mutableStateOf(s.providerId) }
+    var apiKey by remember { mutableStateOf(s.apiKey()) }
+    var modelOverride by remember { mutableStateOf(s.model) }
+    var rememberKey by remember { mutableStateOf(s.rememberKey) }
+    var accessMode by remember { mutableStateOf(s.agentAccessMode) }
+    var testing by remember { mutableStateOf(false) }
+
+    val selected = Providers.preset(selectedId)
+    val list = remember(group) { Providers.byGroup(group) }
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            GlassCard {
+                Text("Active Agent: ${selected.label}", color = XLavender, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(selected.description.ifBlank { selected.model }, color = XMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                Spacer(Modifier.height(8.dp))
+                if (selected.id != "local") {
+                    OutlinedTextField(
+                        value = apiKey,
+                        onValueChange = { apiKey = it; s.setApiKey(it) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("API Key (encrypted if saved)", fontSize = 11.sp) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = modelOverride,
+                        onValueChange = { modelOverride = it; s.model = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Model (default: ${selected.model})", fontSize = 11.sp) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                        Switch(
+                            checked = rememberKey,
+                            onCheckedChange = { rememberKey = it; s.rememberKey = it; if (it) s.setApiKey(apiKey) },
+                            colors = SwitchDefaults.colors(checkedThumbColor = XText, checkedTrackColor = XPurple)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Remember key on device (Keystore encrypted)", color = XMuted, fontSize = 11.sp)
+                    }
+                    Text(
+                        "Key badge: ${SecretRedactor.maskKey(apiKey)}",
+                        color = if (apiKey.isBlank()) XMuted else XGreen,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            AgentAccessMode.READ_ONLY to "Read Only",
+                            AgentAccessMode.ASK_BEFORE_APPLY to "Ask First",
+                            AgentAccessMode.AUTO_ALLOW to "Auto Allow"
+                        ).forEach { (mode, label) ->
+                            XChip(label, accessMode == mode) {
+                                accessMode = mode
+                                s.agentAccessMode = mode
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        PillButton(if (testing) "Testing…" else "Verify Key", primary = true, modifier = Modifier.weight(1f)) {
+                            if (!testing) scope.launch {
+                                testing = true
+                                val res = runCatching {
+                                    Providers.test(selected.baseUrl, modelOverride.ifBlank { selected.model }, selected.kind, apiKey)
+                                }.getOrElse { "Failed: ${SecretRedactor.redact(it.message.orEmpty()).take(140)}" }
+                                vm.notify(res)
+                                testing = false
+                            }
+                        }
+                        if (selected.signupUrl.isNotBlank()) {
+                            IconAction(Icons.Default.OpenInNew, "Get API Key", tint = XLavender) {
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(selected.signupUrl))) }
+                            }
+                        }
+                    }
+                } else {
+                    Text("No API key required — runs 100% free & offline with built-in local brains.", color = XGreen, fontSize = 11.sp)
+                }
+            }
+        }
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                XChip("All (${Providers.presets.size})", group == null) { group = null }
+                BillingGroup.entries.forEach { bg ->
+                    val count = Providers.byGroup(bg).size
+                    XChip("${bg.label} ($count)", group == bg) { group = bg }
+                }
+            }
+        }
+        items(list, key = { it.id }) { p ->
+            val isSel = p.id == selectedId
+            GlassCard(
+                modifier = Modifier.clickable {
+                    selectedId = p.id
+                    s.providerId = p.id
+                    modelOverride = ""
+                    s.model = ""
+                }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(p.label, color = if (isSel) XLavender else XText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(p.description.ifBlank { p.model }, color = XMuted, fontSize = 11.sp)
+                    }
+                    Text(
+                        p.freeTier.ifBlank { p.billingGroup.label },
+                        color = when (p.billingGroup) {
+                            BillingGroup.FREE -> XGreen
+                            BillingGroup.FREE_LIMIT -> XLavender
+                            BillingGroup.VIDEO_AI -> XOrange
+                            BillingGroup.PAID -> XMuted
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+

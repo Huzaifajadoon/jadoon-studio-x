@@ -1,5 +1,6 @@
 package com.jadoonstudio.x.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,154 +11,292 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jadoonstudio.x.StudioViewModel
+import com.jadoonstudio.x.core.Catalogs
 import com.jadoonstudio.x.core.ClipKind
 import com.jadoonstudio.x.core.EASING_PRESETS
 import com.jadoonstudio.x.core.Luts
 
-private val SWATCHES = listOf("#FFFFFF", "#0B0E14", "#22D3EE", "#F59E0B", "#FFD700", "#F87171", "#34D399", "#A78BFA")
+private val SWATCHES = listOf("#FFFFFF", "#07030D", "#9B5CFF", "#D6BCFF", "#34D399", "#FBBF24", "#F87171", "#38BDF8")
 
 /**
- * Property editor for the selected clip. EVERY control dispatches a
- * registry command — there is no direct state mutation anywhere here.
+ * Uncluttered tabbed mobile Inspector. EVERY control dispatches a registry
+ * command — zero direct state mutation anywhere.
  */
 @Composable
 fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
     val state by vm.editorState.collectAsState()
     val clip = state.selected
+    val tabs = listOf("Transform", "Color & FX", "Text", "Crop & Mask", "Audio & SFX", "Motion", "Actions")
+    var tab by remember { mutableIntStateOf(0) }
+
     if (clip == null) {
         EmptyHint(
-            "Select a clip on the timeline to edit it.\n\n" +
-                "Tip: long-press a clip for split / duplicate / delete. Drag to move, edge handles to trim, pinch to zoom.",
-            modifier
+            "Tap a clip on the timeline to edit it with Transform, 101 LUTs, 100 FX, Masks, Blend Modes, Chroma Key, 3-Band EQ, 100 SFX & Keyframes.",
+            modifier.background(XSurface)
         )
         return
     }
     val id = clip.id
-    Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text("${clip.kind.name.lowercase().replaceFirstChar { it.uppercase() }} · ${clip.name}", color = XCyan, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { vm.execute("clip.split id=$id") }) { Text("Split", color = XText, fontSize = 12.sp) }
-            OutlinedButton(onClick = { vm.execute("clip.duplicate id=$id") }) { Text("Duplicate", color = XText, fontSize = 12.sp) }
-            OutlinedButton(onClick = { vm.execute("clip.delete id=$id") }) { Text("Delete", color = XRed, fontSize = 12.sp) }
+    Column(modifier.fillMaxWidth().background(XSurface)) {
+        // Tab bar
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEachIndexed { i, label ->
+                XChip(label, tab == i) { tab = i }
+            }
         }
 
-        if (clip.kind == ClipKind.TEXT) {
-            SectionTitle("Text")
-            var text by remember(clip.id, clip.text) { mutableStateOf(clip.text) }
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Content (tap ✓ to apply)", fontSize = 11.sp) },
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XCyan, unfocusedBorderColor = XLine),
-                trailingIcon = {
-                    IconAction(androidx.compose.material.icons.Icons.Default.Check, "Apply text", tint = XCyan) {
-                        vm.execute("clip.text id=$id text=\"${text.replace("\"", "'")}\"")
+        Column(
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                "${clip.kind.name.lowercase().replaceFirstChar { it.uppercase() }} · ${clip.name}",
+                color = XLavender, fontWeight = FontWeight.Bold, fontSize = 13.sp
+            )
+
+            when (tab) {
+                0 -> { // Transform & Blend
+                    CommandSlider(vm, "Scale", clip.scale, 0.05f..4f, { "%.2fx".format(it) }) { "clip.transform id=$id scale=$it" }
+                    CommandSlider(vm, "Rotation", clip.rotation, -180f..180f, { "${it.toInt()}°" }) { "clip.transform id=$id rot=$it" }
+                    CommandSlider(vm, "Opacity", clip.opacity, 0f..1f, { "${(it * 100).toInt()}%" }) { "clip.transform id=$id opacity=$it" }
+                    CommandSlider(vm, "Position X", clip.offsetX, -0.5f..0.5f) { "clip.transform id=$id x=$it" }
+                    CommandSlider(vm, "Position Y", clip.offsetY, -0.5f..0.5f) { "clip.transform id=$id y=$it" }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        XChip("Flip H", clip.flipH) { vm.execute("clip.transform id=$id fliph=${!clip.flipH}") }
+                        XChip("Flip V", clip.flipV) { vm.execute("clip.transform id=$id flipv=${!clip.flipV}") }
+                    }
+                    SectionTitle("Blend Mode (16)")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Catalogs.BLENDS.forEach { mode ->
+                            XChip(mode, clip.blendMode == mode) { vm.execute("clip.blend id=$id mode=$mode") }
+                        }
                     }
                 }
-            )
-            CommandSlider(vm, "Font size", clip.fontSizeSp, 8f..120f, { "${it.toInt()}sp" }) { "clip.text id=$id size=${it.toInt()}" }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                XChip("Bold", clip.bold) { vm.execute("clip.text id=$id bold=${!clip.bold}") }
-                XChip("Background", clip.bgColorHex.isNotBlank()) {
-                    vm.execute("clip.text id=$id bg=${if (clip.bgColorHex.isBlank()) "#000000" else "\"\""}")
+
+                1 -> { // Color, VFX, FX & Chroma Key
+                    LiveLutStrip(
+                        sourceFrame = null,
+                        selectedLut = clip.lut,
+                        onSelect = { lutId -> vm.execute("clip.color id=$id lut=$lutId") }
+                    )
+                    CommandSlider(vm, "Brightness", clip.brightness, 0.2f..2.5f) { "clip.color id=$id brightness=$it" }
+                    CommandSlider(vm, "Contrast", clip.contrast, 0.2f..2.5f) { "clip.color id=$id contrast=$it" }
+                    CommandSlider(vm, "Saturation", clip.saturation, 0f..3f) { "clip.color id=$id saturation=$it" }
+                    CommandSlider(vm, "Temperature", clip.temperature, -100f..100f, { "${it.toInt()}" }) { "clip.color id=$id temp=$it" }
+                    CommandSlider(vm, "Tint", clip.tint, -100f..100f, { "${it.toInt()}" }) { "clip.color id=$id tint=$it" }
+                    SectionTitle("VFX & Stylize")
+                    CommandSlider(vm, "Hue", clip.hue, -180f..180f, { "${it.toInt()}°" }) { "clip.vfx id=$id hue=$it" }
+                    CommandSlider(vm, "Blur", clip.blur, 0f..20f, { "%.1fpx".format(it) }) { "clip.vfx id=$id blur=$it" }
+                    CommandSlider(vm, "Vignette", clip.vignette, 0f..100f, { "${it.toInt()}%" }) { "clip.vfx id=$id vignette=$it" }
+                    CommandSlider(vm, "Sharpen", clip.sharpen, 0f..100f, { "${it.toInt()}%" }) { "clip.vfx id=$id sharpen=$it" }
+                    CommandSlider(vm, "Grain", clip.grain, 0f..100f, { "${it.toInt()}%" }) { "clip.vfx id=$id grain=$it" }
+                    SectionTitle("FX Presets (100)")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        XChip("None", clip.fxPreset == "none") { vm.execute("clip.fx id=$id preset=none") }
+                        Catalogs.FX_PRESETS.take(30).forEach { fx ->
+                            XChip(fx.label, clip.fxPreset == fx.id) { vm.execute("clip.fx id=$id preset=${fx.id}") }
+                        }
+                    }
+                    SectionTitle("Chroma Key (Green Screen)")
+                    XChip(if (clip.chromaEnabled) "Chroma ON" else "Chroma OFF", clip.chromaEnabled) {
+                        vm.execute("clip.chroma id=$id on=${!clip.chromaEnabled}")
+                    }
+                    if (clip.chromaEnabled) {
+                        CommandSlider(vm, "Tolerance", clip.chromaTolerance, 1f..100f, { "${it.toInt()}" }) { "clip.chroma id=$id on=true tol=$it" }
+                        CommandSlider(vm, "Feather", clip.chromaFeather, 0f..50f, { "${it.toInt()}" }) { "clip.chroma id=$id on=true feather=$it" }
+                        CommandSlider(vm, "Spill Suppress", clip.chromaSpill, 0f..100f, { "${it.toInt()}%" }) { "clip.chroma id=$id on=true spill=$it" }
+                    }
+                }
+
+                2 -> { // Text & Shape
+                    if (clip.kind == ClipKind.TEXT) {
+                        var text by remember(clip.id, clip.text) { mutableStateOf(clip.text) }
+                        OutlinedTextField(
+                            value = text,
+                            onValueChange = { text = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Text (tap ✓ to apply)", fontSize = 11.sp) },
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine),
+                            trailingIcon = {
+                                IconAction(Icons.Default.Check, "Apply text", tint = XLavender) {
+                                    vm.execute("clip.text id=$id text=\"${text.replace("\"", "'")}\"")
+                                }
+                            }
+                        )
+                        SectionTitle("Font (${Catalogs.FONTS.size})")
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Catalogs.FONTS.take(24).forEach { f ->
+                                XChip(f, clip.fontFamily.equals(f, ignoreCase = true)) { vm.execute("clip.text id=$id font=\"$f\"") }
+                            }
+                        }
+                        CommandSlider(vm, "Size", clip.fontSizeSp, 8f..140f, { "${it.toInt()}sp" }) { "clip.text id=$id size=${it.toInt()}" }
+                        CommandSlider(vm, "Glow", clip.glowBlur, 0f..60f, { "${it.toInt()}px" }) { "clip.text id=$id glow=${it.toInt()}" }
+                        CommandSlider(vm, "Shadow", clip.shadowBlur, 0f..60f, { "${it.toInt()}px" }) { "clip.text id=$id shadow=${it.toInt()}" }
+                        CommandSlider(vm, "Stroke", clip.strokeWidth, 0f..12f, { "${it.toInt()}px" }) { "clip.text id=$id stroke=$it" }
+                        CommandSlider(vm, "Letter Spacing", clip.letterSpacing, -4f..24f, { "%.1f".format(it) }) { "clip.text id=$id spacing=$it" }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            XChip("Bold", clip.bold) { vm.execute("clip.text id=$id bold=${!clip.bold}") }
+                            XChip("Pill BG", clip.bgColorHex.isNotBlank()) {
+                                vm.execute("clip.text id=$id bg=${if (clip.bgColorHex.isBlank()) "#160C28" else "\"\""}")
+                            }
+                        }
+                        ColorRow("Text Color", clip.textColorHex) { vm.execute("clip.text id=$id color=$it") }
+                    } else if (clip.kind == ClipKind.SHAPE) {
+                        SectionTitle("Shapes (16)")
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Catalogs.SHAPES.forEach { sh ->
+                                XChip(sh, clip.shapeType == sh) { vm.execute("clip.shape id=$id type=$sh") }
+                            }
+                        }
+                        ColorRow("Fill Color", clip.shapeColorHex) { vm.execute("clip.shape id=$id color=$it") }
+                    } else {
+                        EmptyHint("Select a Text or Shape clip to edit typography & vector styles.")
+                    }
+                }
+
+                3 -> { // Crop & Mask
+                    SectionTitle("Crop (%)")
+                    CommandSlider(vm, "Left", clip.cropL, 0f..45f, { "${it.toInt()}%" }) { "clip.crop id=$id l=$it" }
+                    CommandSlider(vm, "Right", clip.cropR, 0f..45f, { "${it.toInt()}%" }) { "clip.crop id=$id r=$it" }
+                    CommandSlider(vm, "Top", clip.cropT, 0f..45f, { "${it.toInt()}%" }) { "clip.crop id=$id t=$it" }
+                    CommandSlider(vm, "Bottom", clip.cropB, 0f..45f, { "${it.toInt()}%" }) { "clip.crop id=$id b=$it" }
+                    SectionTitle("Mask Shape (10)")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Catalogs.MASKS.forEach { m ->
+                            XChip(m, clip.mask == m) { vm.execute("clip.mask id=$id shape=$m") }
+                        }
+                    }
+                    CommandSlider(vm, "Mask Feather", clip.maskFeather, 0f..40f, { "${it.toInt()}px" }) { "clip.mask id=$id feather=$it" }
+                    CommandSlider(vm, "Corner Radius", clip.cornerRadius, 0f..120f, { "${it.toInt()}px" }) { "clip.mask id=$id radius=$it" }
+                }
+
+                4 -> { // Audio, EQ & SFX
+                    CommandSlider(vm, "Speed", clip.speed, 0.25f..4f, { "%.2fx".format(it) }) { "clip.speed id=$id v=$it" }
+                    CommandSlider(vm, "Volume", clip.volume, 0f..2f, { "${(it * 100).toInt()}%" }) { "clip.volume id=$id v=$it" }
+                    CommandSlider(vm, "Pan (L/R)", clip.pan, -100f..100f, { "${it.toInt()}" }) { "audio.pan id=$id v=$it" }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        XChip(if (clip.muted) "Muted" else "Mute", clip.muted) { vm.execute("clip.mute id=$id on=${!clip.muted}") }
+                        XChip("Voice Iso", clip.isolateMode == "voice") { vm.execute("audio.isolate id=$id mode=voice") }
+                        XChip("Music Iso", clip.isolateMode == "music") { vm.execute("audio.isolate id=$id mode=music") }
+                    }
+                    SectionTitle("3-Band EQ (dB)")
+                    CommandSlider(vm, "Low (Bass)", clip.eqLow, -12f..12f, { "${it.toInt()} dB" }) { "audio.eq id=$id low=$it" }
+                    CommandSlider(vm, "Mid (Voice)", clip.eqMid, -12f..12f, { "${it.toInt()} dB" }) { "audio.eq id=$id mid=$it" }
+                    CommandSlider(vm, "High (Air)", clip.eqHigh, -12f..12f, { "${it.toInt()} dB" }) { "audio.eq id=$id high=$it" }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PillButton("Duck BGM", accent = true) { vm.execute("audio.duck level=0.35") }
+                        PillButton("Normalize -14") { vm.execute("audio.normalize id=$id target=-14") }
+                    }
+                    SectionTitle("Synthesized SFX (100)")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Catalogs.SFX_PRESETS.take(25).forEach { sfx ->
+                            XChip(sfx.label, false) { vm.execute("sfx.add preset=${sfx.id}") }
+                        }
+                    }
+                }
+
+                5 -> { // Motion, Anim & Transitions
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PillButton("Fade In") { vm.execute("clip.fade id=$id dir=in dur=600") }
+                        PillButton("Fade Out") { vm.execute("clip.fade id=$id dir=out dur=600") }
+                        PillButton("+ Keyframe", accent = true) { vm.execute("kf.add id=$id") }
+                    }
+                    BezierCurveEditor(
+                        curve = clip.kfCurve,
+                        onCurveChange = { pts ->
+                            val csv = pts.joinToString(",") { "%.3f".format(it) }
+                            vm.execute("kf.easing id=$id curve=$csv")
+                        }
+                    )
+                    SectionTitle("Animation (14)")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Catalogs.ANIMS.forEach { a ->
+                            XChip(a, clip.anim == a) { vm.execute("clip.anim id=$id anim=$a") }
+                        }
+                    }
+                    SectionTitle("Entry Transition (101)")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Catalogs.TRANSITIONS.take(25).forEach { tr ->
+                            XChip(tr.label, clip.transitionIn == tr.id) { vm.execute("clip.transition id=$id in=${tr.id}") }
+                        }
+                    }
+                    if (clip.kfs.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("${clip.kfs.size} keyframes", color = XMuted, fontSize = 11.sp)
+                            PillButton("Clear KFs", danger = true) { vm.execute("kf.clear id=$id") }
+                        }
+                    }
+                }
+
+                6 -> { // Quick Actions
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PillButton("Split") { vm.execute("clip.split id=$id") }
+                        PillButton("Split All", accent = true) { vm.execute("clip.split_all") }
+                        PillButton("Trim L") { vm.execute("clip.trim_left id=$id") }
+                        PillButton("Trim R") { vm.execute("clip.trim_right id=$id") }
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PillButton("Duplicate") { vm.execute("clip.duplicate id=$id") }
+                        PillButton("Extract Audio") { vm.execute("clip.extract_audio id=$id") }
+                        PillButton("Layer ↑") { vm.execute("clip.layer_up id=$id") }
+                        PillButton("Layer ↓") { vm.execute("clip.layer_down id=$id") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PillButton("Reset Clip") { vm.execute("clip.reset id=$id") }
+                        PillButton("Delete", danger = true) { vm.execute("clip.delete id=$id") }
+                    }
                 }
             }
-            ColorRow("Text color", clip.textColorHex) { vm.execute("clip.text id=$id color=$it") }
-            if (clip.bgColorHex.isNotBlank()) {
-                ColorRow("Background color", clip.bgColorHex) { vm.execute("clip.text id=$id bg=$it") }
-            }
+            Spacer(Modifier.height(16.dp))
         }
-
-        if (clip.kind == ClipKind.SHAPE) {
-            SectionTitle("Shape")
-            ColorRow("Fill", clip.shapeColorHex) { vm.execute("clip.shape id=$id color=$it") }
-        }
-
-        if (clip.kind == ClipKind.VIDEO || clip.kind == ClipKind.IMAGE) {
-            SectionTitle("Look · 36 procedural LUTs")
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                XChip("None", clip.lut == "none") { vm.execute("clip.color id=$id lut=none") }
-                Luts.all.forEach { lut ->
-                    XChip(lut.label, clip.lut == lut.id) { vm.execute("clip.color id=$id lut=${lut.id}") }
-                }
-            }
-            CommandSlider(vm, "Brightness", clip.brightness, 0.2f..2.5f) { "clip.color id=$id brightness=$it" }
-            CommandSlider(vm, "Contrast", clip.contrast, 0.2f..2.5f) { "clip.color id=$id contrast=$it" }
-            CommandSlider(vm, "Saturation", clip.saturation, 0f..3f) { "clip.color id=$id saturation=$it" }
-
-            SectionTitle("Crop %")
-            CommandSlider(vm, "Left", clip.cropL, 0f..45f, { "${it.toInt()}%" }) { "clip.crop id=$id l=$it" }
-            CommandSlider(vm, "Right", clip.cropR, 0f..45f, { "${it.toInt()}%" }) { "clip.crop id=$id r=$it" }
-            CommandSlider(vm, "Top", clip.cropT, 0f..45f, { "${it.toInt()}%" }) { "clip.crop id=$id t=$it" }
-            CommandSlider(vm, "Bottom", clip.cropB, 0f..45f, { "${it.toInt()}%" }) { "clip.crop id=$id b=$it" }
-        }
-
-        if (clip.kind == ClipKind.VIDEO || clip.kind == ClipKind.AUDIO) {
-            SectionTitle("Speed & sound")
-            CommandSlider(vm, "Speed", clip.speed, 0.25f..4f, { "%.2fx".format(it) }) { "clip.speed id=$id v=$it" }
-            CommandSlider(vm, "Volume", clip.volume, 0f..2f, { "%.2f".format(it) }) { "clip.volume id=$id v=$it" }
-            XChip(if (clip.muted) "Muted" else "Mute", clip.muted) { vm.execute("clip.mute id=$id on=${!clip.muted}") }
-        }
-
-        SectionTitle("Transform")
-        CommandSlider(vm, "Scale", clip.scale, 0.05f..4f, { "%.2fx".format(it) }) { "clip.transform id=$id scale=$it" }
-        CommandSlider(vm, "Rotation", clip.rotation, -180f..180f, { "${it.toInt()}°" }) { "clip.transform id=$id rot=$it" }
-        CommandSlider(vm, "Opacity", clip.opacity, 0f..1f, { "${(it * 100).toInt()}%" }) { "clip.transform id=$id opacity=$it" }
-        CommandSlider(vm, "Position X", clip.offsetX, -0.5f..0.5f) { "clip.transform id=$id x=$it" }
-        CommandSlider(vm, "Position Y", clip.offsetY, -0.5f..0.5f) { "clip.transform id=$id y=$it" }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            XChip("Flip H", clip.flipH) { vm.execute("clip.transform id=$id fliph=${!clip.flipH}") }
-            XChip("Flip V", clip.flipV) { vm.execute("clip.transform id=$id flipv=${!clip.flipV}") }
-        }
-
-        SectionTitle("Motion")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { vm.execute("clip.fade id=$id dir=in dur=600") }) { Text("Fade in", color = XText, fontSize = 12.sp) }
-            OutlinedButton(onClick = { vm.execute("clip.fade id=$id dir=out dur=600") }) { Text("Fade out", color = XText, fontSize = 12.sp) }
-            OutlinedButton(onClick = { vm.execute("kf.add id=$id") }) { Text("+ Keyframe", color = XCyan, fontSize = 12.sp) }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            EASING_PRESETS.forEach { p ->
-                XChip(p.label, clip.kfCurve == p.curve) { vm.execute("kf.easing id=$id preset=${p.id}") }
-            }
-        }
-        if (clip.kfs.isNotEmpty()) {
-            Text("${clip.kfs.size} keyframes", color = XMuted, fontSize = 11.sp)
-            OutlinedButton(onClick = { vm.execute("kf.clear id=$id") }) { Text("Clear keyframes", color = XRed, fontSize = 12.sp) }
-        }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
 private fun ColorRow(label: String, current: String, onPick: (String) -> Unit) {
+    var showWheel by remember { mutableStateOf(false) }
     Column {
-        Text(label, color = XMuted, fontSize = 12.sp)
+        Text(label, color = XMuted, fontSize = 11.sp)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            XChip("Wheel…", false) { showWheel = true }
             SWATCHES.forEach { hex ->
                 XChip(hex, current.equals(hex, ignoreCase = true)) { onPick(hex) }
             }
         }
     }
+    if (showWheel) {
+        ColorWheelModal(
+            title = label,
+            initialHex = current,
+            onDismiss = { showWheel = false },
+            onApply = { hex ->
+                showWheel = false
+                onPick(hex)
+            }
+        )
+    }
 }
+

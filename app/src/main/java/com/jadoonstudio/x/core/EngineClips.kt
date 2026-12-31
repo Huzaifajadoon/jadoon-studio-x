@@ -17,7 +17,8 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
                 text = p.str("text", p.positional),
                 textColorHex = p.str("color", "#FFFFFF"),
                 fontSizeSp = p.f("size", 26f),
-                shapeColorHex = p.str("color", "#22D3EE")
+                shapeColorHex = p.str("color", "#9B5CFF"),
+                shapeType = p.str("type", "rect").lowercase()
             )
             mutate { it.copy(clips = it.clips + clip) }
             select(clip.id)
@@ -96,9 +97,19 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
             mutateClip(c.id) {
                 it.copy(
                     text = p.str("text", p.positional.ifBlank { it.text }),
+                    fontFamily = p.str("font", it.fontFamily),
                     textColorHex = p.str("color", it.textColorHex),
                     fontSizeSp = p.f("size", it.fontSizeSp).coerceIn(8f, 160f),
+                    fontWeight = p.i("weight", it.fontWeight).coerceIn(300, 900),
                     bold = p.b("bold", it.bold),
+                    textAlign = p.str("align", it.textAlign).lowercase(),
+                    letterSpacing = p.f("spacing", it.letterSpacing).coerceIn(-4f, 24f),
+                    lineHeight = p.f("lineheight", it.lineHeight).coerceIn(0.8f, 2.5f),
+                    shadowBlur = p.f("shadow", it.shadowBlur).coerceIn(0f, 60f),
+                    glowBlur = p.f("glow", it.glowBlur).coerceIn(0f, 60f),
+                    glowColorHex = p.str("glowcolor", it.glowColorHex),
+                    strokeWidth = p.f("stroke", it.strokeWidth).coerceIn(0f, 12f),
+                    strokeColorHex = p.str("strokecolor", it.strokeColorHex),
                     bgColorHex = p.str("bg", it.bgColorHex)
                 )
             }
@@ -106,8 +117,15 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
         }
         "clip.shape" -> {
             val c = needClip(p)
-            mutateClip(c.id) { it.copy(shapeColorHex = p.str("color", p.positional.ifBlank { it.shapeColorHex })) }
-            return ok("Shape color set")
+            val type = p.str("type", c.shapeType).lowercase()
+            mutateClip(c.id) {
+                it.copy(
+                    shapeType = if (type in Catalogs.SHAPES) type else it.shapeType,
+                    shapeColorHex = p.str("color", p.positional.ifBlank { it.shapeColorHex }),
+                    cornerRadius = p.f("radius", it.cornerRadius).coerceIn(0f, 120f)
+                )
+            }
+            return ok("Shape updated")
         }
         "clip.transform" -> {
             val c = needClip(p)
@@ -142,10 +160,12 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
             if (Luts.find(lut) == null) return err("unknown lut '$lut'")
             mutateClip(c.id) {
                 it.copy(
-                    lut = lut,
+                    lut = Luts.find(lut)!!.id,
                     brightness = p.f("brightness", it.brightness).coerceIn(0.2f, 2.5f),
                     contrast = p.f("contrast", it.contrast).coerceIn(0.2f, 2.5f),
-                    saturation = p.f("saturation", it.saturation).coerceIn(0f, 3f)
+                    saturation = p.f("saturation", it.saturation).coerceIn(0f, 3f),
+                    temperature = p.f("temp", it.temperature).coerceIn(-100f, 100f),
+                    tint = p.f("tint", it.tint).coerceIn(-100f, 100f)
                 )
             }
             return ok("Color: $lut")
@@ -192,7 +212,20 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
         }
         "kf.easing" -> {
             val c = needClip(p)
-            val preset = p.str("preset", p.positional.ifBlank { "smooth" })
+            val rawCurve = p.str("curve", "").trim()
+            if (rawCurve.isNotEmpty()) {
+                val nums = rawCurve.split(",").mapNotNull { it.trim().toFloatOrNull() }
+                if (nums.size != 4) return err("curve requires 4 numbers: x1,y1,x2,y2")
+                val clamped = listOf(
+                    nums[0].coerceIn(0f, 1f),
+                    nums[1].coerceIn(-0.4f, 1.6f),
+                    nums[2].coerceIn(0f, 1f),
+                    nums[3].coerceIn(-0.4f, 1.6f)
+                )
+                mutateClip(c.id) { it.copy(kfCurve = clamped) }
+                return ok("Easing curve ${clamped.joinToString(",") { "%.2f".format(it) }}")
+            }
+            val preset = p.str("preset", p.positional.ifBlank { "smooth" }).lowercase()
             if (EASING_PRESETS.none { it.id == preset }) return err("unknown preset '$preset'")
             mutateClip(c.id) { it.copy(kfCurve = easingCurve(preset)) }
             return ok("Easing $preset")
@@ -200,3 +233,4 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
         else -> return err("unknown command '$verb'")
     }
 }
+

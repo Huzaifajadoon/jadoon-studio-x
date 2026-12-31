@@ -4,6 +4,7 @@ import com.jadoonstudio.x.core.CommandParser
 import com.jadoonstudio.x.core.CommandRegistry
 import com.jadoonstudio.x.core.Engine
 import com.jadoonstudio.x.core.NaturalLanguage
+import com.jadoonstudio.x.core.TypoCorrector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -12,18 +13,22 @@ data class CrewSettings(
     val baseUrl: String = "",
     val model: String = "",
     val apiKey: String = "",
-    val aiTranslate: Boolean = true
+    val aiTranslate: Boolean = true,
+    val autoApply: Boolean = false,
+    val accessMode: AgentAccessMode = AgentAccessMode.ASK_BEFORE_APPLY
 ) {
     val preset: ProviderPreset get() = Providers.preset(providerId)
-    val hasRemote: Boolean get() = providerId != "local" && apiKey.isNotBlank() &&
+    val hasRemote: Boolean get() = providerId != "local" &&
+        (apiKey.isNotBlank() || !preset.needsKey) &&
         (baseUrl.isNotBlank() || preset.baseUrl.isNotBlank())
     val effectiveBase: String get() = baseUrl.ifBlank { preset.baseUrl }
     val effectiveModel: String get() = model.ifBlank { preset.model }
 }
 
 /**
- * Plan → preview → approve → apply. Every agent (LLM or free local brain)
- * emits ONLY registry commands, validated before the user ever sees them.
+ * Plan → preview → approve → apply (default), OR full autonomous control when
+ * an authenticated remote API agent is active and [CrewSettings.autoApply] is ON
+ * (always executed as a single undoable batch so the user can revert in 1 tap).
  */
 class Crew(
     private val engine: Engine,
@@ -54,9 +59,9 @@ class Crew(
                     )
                     cmds = sanitize(reply)
                     source = s.preset.label
-                    if (cmds.isEmpty()) { onNote("${role.label}: provider returned no valid commands — using local brain"); cmds = null }
+                    if (cmds.isEmpty()) { onNote("${role.label}: no valid commands returned — using local brain"); cmds = null }
                 } catch (e: Exception) {
-                    onNote("${role.label}: ${e.message?.take(120)} — using free local brain")
+                    onNote("${role.label}: ${SecretRedactor.redact(e.message.orEmpty()).take(120)} — using local brain")
                 }
             }
             if (cmds == null) {
@@ -69,27 +74,71 @@ class Crew(
                 id = "p${++counter}", roleId = role.id,
                 title = "${role.emoji} ${role.label}",
                 summary = if (source == "free local brain") localSummary(role.id, cmds, state.project)
-                else "${cmds.size} commands from ${s.preset.label}. Review, then approve.",
+                else "${cmds.size} commands from ${s.preset.label}.",
                 commands = cmds, source = source
             )
-            pending[plan.id] = plan
-            onPlan(plan)
+            val effectiveMode = if (s.autoApply && s.accessMode == AgentAccessMode.ASK_BEFORE_APPLY) AgentAccessMode.AUTO_ALLOW else s.accessMode
+            val decisions = cmds.map { it to AgentPermissions.evaluate(it, effectiveMode) }
+            val deniedCount = decisions.count { it.second == GateDecision.DENY }
+            val allowedCmds = decisions.filter { it.second != GateDecision.DENY }.map { it.first }
+            val allAutoAllow = decisions.isNotEmpty() && decisions.all { it.second == GateDecision.ALLOW }
+
+            if (effectiveMode == AgentAccessMode.READ_ONLY) {
+                pending[plan.id] = plan.copy(summary = "${plan.summary} (Read-only mode — preview only)")
+                onPlan(pending[plan.id]!!)
+                onNote("${plan.title}: Read-Only mode blocked execution (${cmds.size} previewed)")
+            } else if (allAutoAllow && s.hasRemote && source != "free local brain" && allowedCmds.isNotEmpty()) {
+                val results = engine.executeBatch(allowedCmds, plan.title)
+                val okCount = results.count { it.ok }
+                onNote("${plan.title} (auto): applied $okCount/${allowedCmds.size} commands — Undo reverts all")
+            } else {
+                val gatedPlan = plan.copy(
+                    commands = allowedCmds,
+                    summary = if (deniedCount > 0) "${plan.summary} ($deniedCount blocked by permission gate)" else plan.summary
+                )
+                pending[gatedPlan.id] = gatedPlan
+                onPlan(gatedPlan)
+            }
         }
     }
 
     /** Director pipeline: full local auto-edit + reviewer lint in one plan. */
     fun auto(intent: String) {
         scope.launch {
+            val s = settings()
             val p = engine.state.project
-            val cmds = (localBrain1("director", intent, p, null) ?: emptyList()) +
-                (localBrain2("reviewer", intent, p, null) ?: emptyList())
+            val cmds = if (s.hasRemote) {
+                runCatching {
+                    val reply = Providers.chat(
+                        s.effectiveBase, s.effectiveModel, s.preset.kind, s.apiKey,
+                        "You are the Director. Produce a complete video edit using commands only.",
+                        Agents.llmContext(p, engine.state.selectedClipId) + "\n\nINTENT: " + intent
+                    )
+                    sanitize(reply).takeIf { it.isNotEmpty() }
+                }.getOrNull()
+            } else null
+
+            val finalCmds = cmds ?: ((localBrain1("director", intent, p, null) ?: emptyList()) +
+                (localBrain2("reviewer", intent, p, null) ?: emptyList())).distinct()
+            val src = if (cmds != null) s.preset.label else "free local crew"
             val plan = AgentPlan(
                 id = "p${++counter}", roleId = "director", title = "🎬 Director pipeline",
-                summary = "Multi-agent auto-edit: pacing, look, fades, title, captions, music + technical review (${cmds.size} steps).",
-                commands = cmds.distinct(), source = "free local crew"
+                summary = "Multi-agent auto-edit (${finalCmds.size} steps) via $src.",
+                commands = finalCmds, source = src
             )
-            pending[plan.id] = plan
-            onPlan(plan)
+            val effectiveMode = if (s.autoApply && s.accessMode == AgentAccessMode.ASK_BEFORE_APPLY) AgentAccessMode.AUTO_ALLOW else s.accessMode
+            val decisions = finalCmds.map { it to AgentPermissions.evaluate(it, effectiveMode) }
+            val allowedCmds = decisions.filter { it.second != GateDecision.DENY }.map { it.first }
+            val allAutoAllow = decisions.isNotEmpty() && decisions.all { it.second == GateDecision.ALLOW }
+
+            if (allAutoAllow && s.hasRemote && cmds != null && allowedCmds.isNotEmpty()) {
+                val results = engine.executeBatch(allowedCmds, plan.title)
+                onNote("🎬 Director (auto): applied ${results.count { it.ok }}/${allowedCmds.size} commands — Undo reverts all")
+            } else {
+                val gatedPlan = plan.copy(commands = allowedCmds)
+                pending[gatedPlan.id] = gatedPlan
+                onPlan(gatedPlan)
+            }
         }
     }
 
@@ -109,8 +158,9 @@ class Crew(
 
     fun list(): String = Agents.roles.joinToString("\n") { "${it.emoji} ${it.id} — ${it.tagline}" }
 
-    /** NL → commands: provider when configured, otherwise the free offline translator. */
+    /** NL → commands: remote provider when configured, otherwise silent typo/offline engine. */
     suspend fun nlCommands(input: String): List<String> {
+        TypoCorrector.repair(input)?.let { return listOf(it) }
         val s = settings()
         if (s.hasRemote && s.aiTranslate) {
             try {
@@ -134,8 +184,11 @@ class Crew(
             .filter { it.isNotBlank() && !it.startsWith("```") && !it.startsWith("#") }
             .mapNotNull { line ->
                 val parsed = CommandParser.parse(line) ?: return@mapNotNull null
-                if (CommandRegistry.isValid(parsed.verb) && !parsed.verb.startsWith("agent.")) line else null
+                val candidate = if (CommandRegistry.isValid(parsed.verb)) line else TypoCorrector.repair(line) ?: return@mapNotNull null
+                val v = CommandParser.parse(candidate)?.verb ?: return@mapNotNull null
+                if (CommandRegistry.isValid(v) && !v.startsWith("agent.")) candidate else null
             }
-            .take(24)
+            .take(36)
     }
 }
+

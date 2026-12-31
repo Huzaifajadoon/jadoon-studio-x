@@ -1,6 +1,7 @@
 package com.jadoonstudio.x.data
 
 import android.content.Context
+import com.jadoonstudio.x.agents.AgentAccessMode
 import com.jadoonstudio.x.agents.CrewSettings
 
 /**
@@ -28,6 +29,35 @@ class SettingsStore(context: Context) {
     var aiTranslate: Boolean
         get() = prefs.getBoolean("aiTranslate", true)
         set(v) { prefs.edit().putBoolean("aiTranslate", v).apply() }
+
+    /** Permission gate mode for AI agents (READ_ONLY / ASK_BEFORE_APPLY / AUTO_ALLOW). */
+    var agentAccessMode: AgentAccessMode
+        get() {
+            val raw = prefs.getString("agentAccessMode", null)
+            if (raw != null) {
+                return runCatching { AgentAccessMode.valueOf(raw) }.getOrDefault(AgentAccessMode.ASK_BEFORE_APPLY)
+            }
+            return if (prefs.getBoolean("autoApplyAgentPlans", false)) AgentAccessMode.AUTO_ALLOW
+            else AgentAccessMode.ASK_BEFORE_APPLY
+        }
+        set(v) {
+            prefs.edit()
+                .putString("agentAccessMode", v.name)
+                .putBoolean("autoApplyAgentPlans", v == AgentAccessMode.AUTO_ALLOW)
+                .apply()
+        }
+
+    /** Safe-zone preview overlay mode: off | reels | title | center. */
+    var safeZoneMode: String
+        get() = prefs.getString("safeZoneMode", "off") ?: "off"
+        set(v) { prefs.edit().putString("safeZoneMode", v).apply() }
+
+    /** Back-compat alias synced with agentAccessMode. */
+    var autoApplyAgentPlans: Boolean
+        get() = agentAccessMode == AgentAccessMode.AUTO_ALLOW
+        set(v) {
+            agentAccessMode = if (v) AgentAccessMode.AUTO_ALLOW else AgentAccessMode.ASK_BEFORE_APPLY
+        }
 
     var exportHeight: Int
         get() = prefs.getInt("exportHeight", 1080)
@@ -65,7 +95,9 @@ class SettingsStore(context: Context) {
         baseUrl = baseUrl,
         model = model,
         apiKey = apiKey(),
-        aiTranslate = aiTranslate
+        aiTranslate = aiTranslate,
+        autoApply = autoApplyAgentPlans,
+        accessMode = agentAccessMode
     )
 
     companion object {
@@ -73,3 +105,4 @@ class SettingsStore(context: Context) {
         @Volatile private var sessionKey: String? = null
     }
 }
+

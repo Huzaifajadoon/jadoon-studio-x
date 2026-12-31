@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -52,6 +53,8 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
     val project = state.project
     val ms = state.playheadMs
     val density = LocalDensity.current.density
+    val safeModes = remember { listOf("off", "reels", "title", "center") }
+    var safeMode by remember { mutableStateOf(vm.settings.safeZoneMode) }
 
     Box(
         modifier
@@ -149,6 +152,37 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                     }
                 }
         }
+        SafeZoneOverlay(
+            visible = safeMode != "off",
+            mode = safeMode,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(XGlassStrong)
+                .border(1.dp, if (safeMode == "off") XLine else XPurple, RoundedCornerShape(999.dp))
+                .clickable {
+                    val next = safeModes[(safeModes.indexOf(safeMode) + 1) % safeModes.size]
+                    safeMode = next
+                    vm.settings.safeZoneMode = next
+                }
+                .padding(horizontal = 9.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = when (safeMode) {
+                    "reels" -> "Safe: Reels"
+                    "title" -> "Safe: Title"
+                    "center" -> "Safe: Grid"
+                    else -> "Safe: Off"
+                },
+                color = if (safeMode == "off") XMuted else XLavender,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
         if (project.clips.isEmpty()) {
             Text(
                 "Import media or add a title to begin",
@@ -162,3 +196,4 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
 fun parseComposeColor(hex: String, fallback: Color): Color =
     if (hex.isBlank()) fallback
     else runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(fallback)
+

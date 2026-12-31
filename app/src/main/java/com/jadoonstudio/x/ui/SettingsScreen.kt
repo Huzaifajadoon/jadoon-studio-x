@@ -41,8 +41,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jadoonstudio.x.StudioViewModel
+import com.jadoonstudio.x.agents.AgentAccessMode
 import com.jadoonstudio.x.agents.Agents
 import com.jadoonstudio.x.agents.Providers
+import com.jadoonstudio.x.agents.SecretRedactor
 import com.jadoonstudio.x.agents.test
 import com.jadoonstudio.x.core.CommandRegistry
 import com.jadoonstudio.x.core.Luts
@@ -63,6 +65,7 @@ fun SettingsScreen(vm: StudioViewModel, onBack: () -> Unit) {
     var apiKey by remember { mutableStateOf(s.apiKey()) }
     var rememberKey by remember { mutableStateOf(s.rememberKey) }
     var aiTranslate by remember { mutableStateOf(s.aiTranslate) }
+    var accessMode by remember { mutableStateOf(s.agentAccessMode) }
     var height by remember { mutableIntStateOf(s.exportHeight) }
     var fps by remember { mutableIntStateOf(s.exportFps) }
     var menu by remember { mutableStateOf(false) }
@@ -134,6 +137,23 @@ fun SettingsScreen(vm: StudioViewModel, onBack: () -> Unit) {
                     visualTransformation = PasswordVisualTransformation(),
                     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XCyan, unfocusedBorderColor = XLine)
                 )
+                Text(
+                    "Stored preview: ${SecretRedactor.maskKey(apiKey)}",
+                    color = if (apiKey.isBlank()) XMuted else XGreen,
+                    fontSize = 11.sp
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        AgentAccessMode.READ_ONLY to "Read Only",
+                        AgentAccessMode.ASK_BEFORE_APPLY to "Ask First",
+                        AgentAccessMode.AUTO_ALLOW to "Auto Allow"
+                    ).forEach { (mode, label) ->
+                        XChip(label, accessMode == mode) {
+                            accessMode = mode
+                            s.agentAccessMode = mode
+                        }
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(
                         checked = rememberKey,
@@ -170,7 +190,7 @@ fun SettingsScreen(vm: StudioViewModel, onBack: () -> Unit) {
                                     preset.kind,
                                     apiKey
                                 )
-                            }.getOrElse { "Failed: ${it.message?.take(160)}" }
+                            }.getOrElse { "Failed: ${SecretRedactor.redact(it.message.orEmpty()).take(160)}" }
                             vm.notify(result)
                             testing = false
                         }
@@ -232,3 +252,4 @@ fun SettingsScreen(vm: StudioViewModel, onBack: () -> Unit) {
         }
     }
 }
+
