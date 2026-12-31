@@ -140,6 +140,8 @@ object ProjectCodec {
         put("opacity", c.opacity.toDouble())
         put("flipH", c.flipH)
         put("flipV", c.flipV)
+        put("tiltX", c.tiltX.toDouble())
+        put("tiltY", c.tiltY.toDouble())
 
         // Grouping & keyframes
         put("groupId", c.groupId ?: JSONObject.NULL)
@@ -321,6 +323,8 @@ object ProjectCodec {
             opacity = o.optDouble("opacity", 1.0).toFloat(),
             flipH = o.optBoolean("flipH", false),
             flipV = o.optBoolean("flipV", false),
+            tiltX = o.optDouble("tiltX", 0.0).toFloat(),
+            tiltY = o.optDouble("tiltY", 0.0).toFloat(),
 
             // Grouping & keyframes
             groupId = if (o.isNull("groupId")) null else o.optString("groupId").ifBlank { null },
