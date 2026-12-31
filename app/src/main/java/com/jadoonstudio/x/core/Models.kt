@@ -115,6 +115,8 @@ data class Clip(
     val opacity: Float = 1f,
     val flipH: Boolean = false,
     val flipV: Boolean = false,
+    val tiltX: Float = 0f,
+    val tiltY: Float = 0f,
     // Grouping / keyframes
     val groupId: String? = null,
     val kfCurve: List<Float> = listOf(0.42f, 0f, 0.58f, 1f),
