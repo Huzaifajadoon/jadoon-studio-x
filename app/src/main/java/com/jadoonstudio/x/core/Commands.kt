@@ -83,44 +83,88 @@ data class CommandSpec(
     val example: String = ""
 )
 
-/** Single source of truth: palette, help, agent validation all read this. */
+/** Single source of truth: palette, Jadoon AI copyable dictionary, agents, and validation read this. */
 object CommandRegistry {
     val specs: List<CommandSpec> = listOf(
-        CommandSpec("project.new", "Project", "Create a new empty project", "name=\"My Edit\" ratio=16:9", "project.new name=\"Trailer\" ratio=9:16"),
+        // Project
+        CommandSpec("project.new", "Project", "Create a new empty project", "name= ratio=16:9|9:16|1:1|4:5|21:9|3:4", "project.new name=\"Reel 1\" ratio=9:16"),
         CommandSpec("project.rename", "Project", "Rename current project", "name=", "project.rename name=\"Episode 1\""),
-        CommandSpec("project.ratio", "Project", "Set stage aspect ratio", "ratio=16:9|9:16|1:1|4:5", "project.ratio ratio=9:16"),
+        CommandSpec("project.ratio", "Project", "Set stage aspect ratio (6 presets)", "ratio=16:9|9:16|1:1|4:5|21:9|3:4", "project.ratio ratio=9:16"),
+        CommandSpec("project.bg", "Project", "Set canvas background hex color", "hex=", "project.bg hex=#090412"),
+        CommandSpec("project.fps", "Project", "Set project frame rate (24–60)", "v=", "project.fps v=60"),
+        CommandSpec("project.duplicate", "Project", "Duplicate active project in memory", "", "project.duplicate"),
         CommandSpec("project.save", "Project", "Save project to device", "", "project.save"),
         CommandSpec("project.load", "Project", "Open a saved project", "id=", "project.load id=abc123"),
+        CommandSpec("project.delete", "Project", "Delete a saved project", "id=", "project.delete id=abc123"),
         CommandSpec("project.list", "Project", "List saved projects", "", "project.list"),
-        CommandSpec("project.meta", "Project", "Set project metadata (title, description, tags…)", "key= value=", "project.meta key=title value=\"My Video\""),
+        CommandSpec("project.meta", "Project", "Set project metadata (title, description, tags)", "key= value=", "project.meta key=title value=\"My Video\""),
+        // Media
         CommandSpec("import.media", "Media", "Import video/audio/image from a content URI", "uri= kind= track= start=", "import.media uri=content://… kind=video"),
+        // Clips & Batch
         CommandSpec("clip.add", "Clips", "Add a clip (text/shape need no media)", "kind= track= start= dur= text= uri= name=", "clip.add kind=text text=\"Hello\" start=0 dur=3000"),
         CommandSpec("clip.select", "Clips", "Select a clip by id, prefix or name", "id=", "clip.select id=9f2c"),
         CommandSpec("clip.delete", "Clips", "Delete clip (default: selected)", "id=", "clip.delete"),
         CommandSpec("clip.duplicate", "Clips", "Duplicate clip after itself", "id=", "clip.duplicate"),
         CommandSpec("clip.split", "Clips", "Split clip at timeline ms (default: playhead)", "id= at=", "clip.split at=2500"),
+        CommandSpec("clip.split_all", "Clips", "Split all unlocked clips at playhead", "at=", "clip.split_all"),
         CommandSpec("clip.trim", "Clips", "Trim source window (absolute source ms)", "id= start= end=", "clip.trim start=1000 end=6000"),
+        CommandSpec("clip.trim_left", "Clips", "Razor-cut left of playhead", "id= at=", "clip.trim_left"),
+        CommandSpec("clip.trim_right", "Clips", "Razor-cut right of playhead", "id= at=", "clip.trim_right"),
         CommandSpec("clip.move", "Clips", "Move clip on timeline / to another track", "id= start= track=", "clip.move start=5000"),
         CommandSpec("clip.resize", "Clips", "Change timeline duration", "id= dur=", "clip.resize dur=2.5s"),
-        CommandSpec("clip.speed", "Clips", "Per-clip speed 0.25–4.0 (pitch preserved)", "id= v=", "clip.speed v=0.5"),
+        CommandSpec("clip.speed", "Clips", "Per-clip speed 0.25–4.0x (pitch preserved)", "id= v=", "clip.speed v=0.5"),
         CommandSpec("clip.volume", "Clips", "Clip gain 0–2", "id= v=", "clip.volume v=0.8"),
-        CommandSpec("clip.mute", "Clips", "Mute / unmute", "id= on=", "clip.mute on=true"),
-        CommandSpec("clip.text", "Clips", "Edit text content & style", "id= text= color= size= bold= bg=", "clip.text text=\"New title\" color=#FFD700 size=34"),
-        CommandSpec("clip.shape", "Clips", "Set shape fill color", "id= color=", "clip.shape color=#F59E0B"),
-        CommandSpec("clip.transform", "Clips", "Static transform (x/y are stage fractions)", "id= x= y= scale= rot= opacity= fliph= flipv=", "clip.transform scale=1.2 rot=5"),
-        CommandSpec("clip.crop", "Clips", "Crop edges in percent 0–50", "id= t= b= l= r=", "clip.crop l=10 r=10"),
-        CommandSpec("clip.color", "Clips", "LUT + grade", "id= lut= brightness= contrast= saturation=", "clip.color lut=cinema contrast=1.15"),
+        CommandSpec("clip.mute", "Clips", "Mute / unmute clip", "id= on=", "clip.mute on=true"),
         CommandSpec("clip.name", "Clips", "Rename clip", "id= name=", "clip.name name=\"Intro\""),
-        CommandSpec("clip.fade", "Clips", "Fade in/out via opacity keyframes", "id= dir=in|out dur=600", "clip.fade dir=in dur=800"),
+        CommandSpec("clip.reset", "Clips", "Reset clip transforms, crop, color & FX", "id=", "clip.reset"),
+        CommandSpec("clip.extract_audio", "Clips", "Detach audio from video onto Sound track", "id=", "clip.extract_audio"),
+        CommandSpec("clip.group", "Clips", "Group clip with selected/all on track", "id= tag=", "clip.group tag=intro"),
+        CommandSpec("clip.ungroup", "Clips", "Ungroup clip from its group", "id=", "clip.ungroup"),
+        CommandSpec("clip.layer_up", "Clips", "Move clip one track up", "id=", "clip.layer_up"),
+        CommandSpec("clip.layer_down", "Clips", "Move clip one track down", "id=", "clip.layer_down"),
+        // Transform, Blend, Mask, Crop
+        CommandSpec("clip.transform", "Transform", "Position, scale, rotate, opacity, flip", "id= x= y= scale= rot= opacity= fliph= flipv=", "clip.transform scale=1.2 rot=5"),
+        CommandSpec("clip.crop", "Transform", "Crop edges in percent 0–45", "id= t= b= l= r=", "clip.crop l=10 r=10"),
+        CommandSpec("clip.blend", "Transform", "Set blend mode (16 modes)", "id= mode=", "clip.blend mode=screen"),
+        CommandSpec("clip.mask", "Transform", "Apply shape mask + feather & radius", "id= shape= feather= radius=", "clip.mask shape=circle feather=8"),
+        CommandSpec("clip.shape", "Transform", "Set vector shape type (16) and fill color", "id= type= color= radius=", "clip.shape type=star color=#9B5CFF"),
+        // Text & Typography
+        CommandSpec("clip.text", "Text", "Edit text, font (104), size, weight, color, glow, stroke, pill", "id= text= font= color= size= weight= bold= align= spacing= lineheight= shadow= glow= glowcolor= stroke= strokecolor= bg=", "clip.text text=\"Title\" font=Anton color=#FFFFFF size=52 glow=24"),
+        // Color & VFX
+        CommandSpec("clip.color", "Color & FX", "Apply LUT (101 presets) + brightness/contrast/sat/temp/tint", "id= lut= brightness= contrast= saturation= temp= tint=", "clip.color lut=cinema-pro contrast=1.15"),
+        CommandSpec("clip.vfx", "Color & FX", "Set hue, blur, vignette, sharpen & film grain", "id= hue= blur= vignette= sharpen= grain=", "clip.vfx vignette=35 grain=12"),
+        CommandSpec("clip.fx", "Color & FX", "Apply FX preset (100 presets)", "id= preset=", "clip.fx preset=rgb-split-mid"),
+        CommandSpec("clip.chroma", "Color & FX", "Chroma key green/blue screen removal", "id= on= hex= tol= feather= spill=", "clip.chroma on=true hex=#00FF00 tol=38"),
+        // Transitions, Animation & Motion
+        CommandSpec("clip.transition", "Motion", "Set entry/exit transition (101 presets)", "id= in= out= dur=", "clip.transition in=slide-l-smooth dur=500"),
+        CommandSpec("clip.anim", "Motion", "Apply animation style (14 styles)", "id= anim=", "clip.anim anim=pop"),
+        CommandSpec("clip.fade", "Motion", "Fade in/out via opacity keyframes", "id= dir=in|out dur=600", "clip.fade dir=in dur=800"),
         CommandSpec("kf.add", "Motion", "Add keyframe at clip-local seconds", "id= at= x= y= scale= rot= opacity=", "kf.add at=0 scale=1 opacity=0"),
         CommandSpec("kf.clear", "Motion", "Remove all keyframes", "id=", "kf.clear"),
-        CommandSpec("kf.easing", "Motion", "Set keyframe easing preset", "id= preset=smooth|snappy|overshoot|…", "kf.easing preset=overshoot"),
-        CommandSpec("track.add", "Tracks", "Add a track", "name= audio=true|false", "track.add name=\"BGM\" audio=true"),
+        CommandSpec("kf.easing", "Motion", "Set keyframe easing preset (10 curves)", "id= preset=smooth|snappy|overshoot|dramatic|spring", "kf.easing preset=smooth"),
+        // Audio & SFX
+        CommandSpec("audio.preset", "Audio", "Apply audio EQ/mastering preset (100 presets)", "id= preset=", "audio.preset preset=studio-voice-1"),
+        CommandSpec("audio.eq", "Audio", "Set 3-band EQ Low / Mid / High (-12..+12 dB)", "id= low= mid= high=", "audio.eq low=2 mid=0 high=3"),
+        CommandSpec("audio.pan", "Audio", "Set stereo pan (-100 L .. +100 R)", "id= v=", "audio.pan v=-20"),
+        CommandSpec("audio.fade", "Audio", "Set audio fade in/out ms", "id= in= out=", "audio.fade in=300 out=400"),
+        CommandSpec("audio.isolate", "Audio", "Voice / music isolation EQ mode", "id= mode=voice|music|flat", "audio.isolate mode=voice"),
+        CommandSpec("audio.duck", "Audio", "Auto-duck background music under dialogue", "level=0.35", "audio.duck level=0.35"),
+        CommandSpec("audio.normalize", "Audio", "Normalize clip loudness (target LUFS)", "id= target=-14", "audio.normalize target=-14"),
+        CommandSpec("sfx.add", "Audio", "Add synthesized SFX clip (100 presets)", "preset= start=", "sfx.add preset=whoosh-tight"),
+        // Tracks & Timeline
+        CommandSpec("track.add", "Tracks", "Add a visual or audio track", "name= audio=true|false", "track.add name=\"BGM\" audio=true"),
         CommandSpec("track.rename", "Tracks", "Rename track", "id= name=", "track.rename id=L1 name=\"Titles\""),
         CommandSpec("track.toggle", "Tracks", "Show / hide track", "id=", "track.toggle id=L1"),
         CommandSpec("track.lock", "Tracks", "Lock / unlock track", "id= on=", "track.lock id=V1 on=true"),
         CommandSpec("track.delete", "Tracks", "Delete track and its clips", "id=", "track.delete id=L2"),
         CommandSpec("timeline.ripple", "Timeline", "Close gaps between video clips", "", "timeline.ripple"),
+        CommandSpec("timeline.snap", "Timeline", "Toggle magnetic timeline snap", "on=true|false", "timeline.snap on=true"),
+        CommandSpec("timeline.beats", "Timeline", "Add beat-sync markers at BPM", "bpm=120 count=16", "timeline.beats bpm=120 count=16"),
+        CommandSpec("marker.add", "Timeline", "Add timeline marker at playhead or ms", "ms= label=", "marker.add label=\"Drop\""),
+        CommandSpec("marker.next", "Timeline", "Jump playhead to next marker", "", "marker.next"),
+        CommandSpec("marker.prev", "Timeline", "Jump playhead to previous marker", "", "marker.prev"),
+        CommandSpec("marker.clear", "Timeline", "Clear all timeline markers", "", "marker.clear"),
+        // Transport & View
         CommandSpec("playhead.seek", "Transport", "Seek playhead (ms, 2.5s or 1:02)", "ms=", "playhead.seek ms=1:02"),
         CommandSpec("playhead.nudge", "Transport", "Nudge playhead by delta ms", "ms=", "playhead.nudge ms=-500"),
         CommandSpec("playhead.next", "Transport", "Jump playhead to the next clip edge", "", "playhead.next"),
@@ -128,34 +172,39 @@ object CommandRegistry {
         CommandSpec("play", "Transport", "Start playback", "", "play"),
         CommandSpec("pause", "Transport", "Pause playback", "", "pause"),
         CommandSpec("toggle", "Transport", "Toggle play/pause", "", "toggle"),
+        CommandSpec("view.zoom", "View", "Timeline zoom 0.2–8", "v=", "view.zoom v=1.5"),
+        // Undo / Redo / Macros
         CommandSpec("undo", "Edit", "Undo last edit", "", "undo"),
-        CommandSpec("redo", "Edit", "Redo", "", "redo"),
+        CommandSpec("redo", "Edit", "Redo last undone edit", "", "redo"),
         CommandSpec("macro.record", "Macros", "Start recording manual edits as a macro", "name=", "macro.record name=\"My Look\""),
         CommandSpec("macro.stop", "Macros", "Stop recording and save macro", "", "macro.stop"),
         CommandSpec("macro.run", "Macros", "Run a saved macro", "name=", "macro.run name=\"My Look\""),
-        CommandSpec("macro.list", "Macros", "List macros", "", "macro.list"),
+        CommandSpec("macro.list", "Macros", "List saved macros", "", "macro.list"),
         CommandSpec("macro.delete", "Macros", "Delete a macro", "name=", "macro.delete name=\"My Look\""),
-        CommandSpec("project.delete", "Project", "Delete a saved project", "id=", "project.delete id=abc123"),
-        CommandSpec("agent.auto", "Agents", "Director pipeline: multi-agent auto-edit plan", "intent (free text)", "agent.auto punchy travel reel with captions"),
-        CommandSpec("agent.list", "Agents", "List the 14-agent crew", "", "agent.list"),
-        CommandSpec("agent.run", "Agents", "Ask an agent for a plan (local brain if no key)", "role= intent (free text)", "agent.run colorist make it moody teal"),
-        CommandSpec("agent.approve", "Agents", "Apply a pending agent plan", "id=", "agent.approve id=p1"),
-        CommandSpec("agent.reject", "Agents", "Discard a pending plan", "id=", "agent.reject id=p1"),
+        // Captions
         CommandSpec("captions.import", "Captions", "Import SRT content as caption clips", "content=\"…\" track=", "captions.import content=\"1\\n00:00…\""),
         CommandSpec("captions.script", "Captions", "Spread script lines across the timeline", "text=\"line1\\nline2\"", "captions.script text=\"Hook\\nStory\\nCTA\""),
         CommandSpec("captions.style", "Captions", "Restyle all caption clips at once", "color= size= bold= bg=", "captions.style color=#FFD700 size=26 bold=true bg=#000000"),
-        CommandSpec("captions.shift", "Captions", "Shift all caption clips by delta ms (clamped at 0)", "ms=", "captions.shift ms=250"),
-        CommandSpec("export.video", "Export", "Hardware MP4 export to Gallery", "height=720|1080 fps=30", "export.video height=1080"),
+        CommandSpec("captions.shift", "Captions", "Shift all caption clips by delta ms", "ms=", "captions.shift ms=250"),
+        // Agents
+        CommandSpec("agent.auto", "Agents", "Director pipeline: multi-agent auto-edit plan", "intent", "agent.auto punchy travel reel with captions"),
+        CommandSpec("agent.list", "Agents", "List the 14-agent crew", "", "agent.list"),
+        CommandSpec("agent.run", "Agents", "Ask an agent for a plan", "role= intent", "agent.run colorist make it moody teal"),
+        CommandSpec("agent.approve", "Agents", "Apply a pending agent plan", "id=", "agent.approve id=p1"),
+        CommandSpec("agent.reject", "Agents", "Discard a pending plan", "id=", "agent.reject id=p1"),
+        // Export & Help
+        CommandSpec("export.video", "Export", "Hardware MP4 export to Gallery", "height=720|1080|2160 fps=30|60", "export.video height=1080"),
         CommandSpec("export.srt", "Export", "Export captions as .srt to Downloads", "", "export.srt"),
-        CommandSpec("export.frame", "Export", "Save current frame as PNG (thumbnail)", "ms=", "export.frame ms=2500"),
+        CommandSpec("export.frame", "Export", "Save current frame as PNG", "ms=", "export.frame ms=2500"),
         CommandSpec("export.meta", "Export", "Save title/description/tags as .txt", "", "export.meta"),
-        CommandSpec("view.zoom", "View", "Timeline zoom 0.2–8", "v=", "view.zoom v=1.5"),
         CommandSpec("help", "Help", "Describe a command", "cmd=", "help cmd=clip.split"),
         CommandSpec("help.list", "Help", "List all commands", "", "help.list")
     )
 
+    fun categories(): List<String> = specs.map { it.category }.distinct()
     fun find(verb: String): CommandSpec? = specs.firstOrNull { it.id == verb }
     fun isValid(verb: String): Boolean = find(verb) != null
+
     fun search(q: String): List<CommandSpec> {
         val t = q.trim().lowercase()
         if (t.isEmpty()) return specs
@@ -163,4 +212,25 @@ object CommandRegistry {
             it.id.contains(t) || it.summary.lowercase().contains(t) || it.category.lowercase().contains(t)
         }
     }
+
+    /** Ready-to-copy full command set (all or filtered by category). */
+    fun exportCommandSet(category: String? = null): String {
+        val items = if (category.isNullOrBlank() || category == "All") specs else specs.filter { it.category == category }
+        return items.joinToString("\n") { spec ->
+            spec.example.ifBlank { "${spec.id} ${spec.args}".trim() } + "   # ${spec.summary}"
+        }
+    }
+
+    /** Ready-to-copy instruction block for any external AI assistant. */
+    fun externalAiPrompt(): String = buildString {
+        appendLine("You control Jadoon Studio X (Android video editor) using ONLY these exact commands, one per line:")
+        appendLine()
+        specs.forEach { spec ->
+            val args = if (spec.args.isNotBlank()) " ${spec.args}" else ""
+            appendLine("${spec.id}$args — ${spec.summary}")
+        }
+        appendLine()
+        appendLine("Rules: times are in milliseconds (or 2.5s). Return ONLY command lines, one per line, no explanations.")
+    }
 }
+
