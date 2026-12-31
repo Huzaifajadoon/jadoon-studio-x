@@ -15,22 +15,45 @@ import com.jadoonstudio.x.core.Project
 import com.jadoonstudio.x.core.interpolate
 
 /**
- * Builds REAL Media3 effects from clip state. The same clip effects are
- * attached to ExoPlayer (preview) and to Transformer items (export), so
- * color / crop / transform agree between what you see and what you get.
+ * Builds REAL Media3 effects from clip state. The same clip effects are attached
+ * to ExoPlayer (preview) and to Transformer items (export), so color / hue /
+ * temperature / tint / fxPreset / crop / transform / transitions agree identically
+ * between what you see and what you export.
  *
  * Rotation convention: Clip.rotation is clockwise degrees (Compose style);
  * Media3 rotates counterclockwise, so it is negated here.
+ *
+ * Phase 3 scope (not yet applied to raw video frames): spatial blur, vignette,
+ * sharpen, grain, chroma key, and blend modes on VIDEO layers.
  */
 object EffectsFactory {
 
-    /** Color + geometry for one video clip (no resize). */
+    /** Full GPU color cube + crop + transform for one video clip (no resize). */
     fun clipVideoEffects(clip: Clip): List<Effect> {
         val out = mutableListOf<Effect>()
-        if (!LutBitmap.isIdentity(clip.lut, clip.brightness, clip.contrast, clip.saturation)) {
+        if (!LutBitmap.isIdentity(
+                clip.lut,
+                clip.brightness,
+                clip.contrast,
+                clip.saturation,
+                clip.hue,
+                clip.temperature,
+                clip.tint,
+                clip.fxPreset
+            )
+        ) {
             out.add(
                 SingleColorLut.createFromCube(
-                    LutBitmap.cube(clip.lut, clip.brightness, clip.contrast, clip.saturation)
+                    LutBitmap.cube(
+                        clip.lut,
+                        clip.brightness,
+                        clip.contrast,
+                        clip.saturation,
+                        clip.hue,
+                        clip.temperature,
+                        clip.tint,
+                        clip.fxPreset
+                    )
                 )
             )
         }
@@ -57,7 +80,7 @@ object EffectsFactory {
         return out
     }
 
-    /** Composition-level overlays: every visible TEXT/SHAPE/IMAGE clip. */
+    /** Composition-level overlays: every visible TEXT / SHAPE / IMAGE clip. */
     fun overlayEffects(context: Context, project: Project, videoW: Int, videoH: Int): List<Effect> {
         val visibleTracks = project.tracks.filter { it.visible }.map { it.id }.toSet()
         val order = project.tracks.withIndex().associate { (i, t) -> t.id to i }
@@ -70,9 +93,9 @@ object EffectsFactory {
     fun resize(height: Int): Effect = Presentation.createForHeight(height.coerceIn(240, 2160))
 
     /**
-     * One overlay clip across the whole composition. Outside its timeline
-     * window the overlay is fully transparent (alpha 0), inside it follows
-     * the same keyframe interpolation the preview uses.
+     * One overlay clip across the whole composition. Outside its timeline window
+     * the overlay is fully transparent; inside it follows keyframe interpolation
+     * PLUS transitionIn / transitionOut envelopes (fade, zoom, pop, slide-*).
      */
     private class ClipOverlay(
         private val context: Context,
@@ -90,18 +113,60 @@ object EffectsFactory {
         override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
             val ms = presentationTimeUs / 1000L
             val active = ms >= clip.startMs && ms < clip.endMs
-            val localSec = ((ms - clip.startMs) / 1000f).coerceAtLeast(0f)
+            if (!active) {
+                return OverlaySettings.Builder().setAlphaScale(0f).build()
+            }
+            val localMs = (ms - clip.startMs).coerceAtLeast(0L)
+            val remMs = (clip.endMs - ms).coerceAtLeast(0L)
+            val localSec = localMs / 1000f
             val xf = interpolate(clip, localSec)
+
+            var alpha = xf.opacity
+            var scaleMul = 1f
+            var dx = 0f
+            var dy = 0f
+            val tDur = clip.transitionDurMs.coerceIn(50L, (clip.durationMs / 2L).coerceAtLeast(50L)).toFloat()
+
+            // Transition IN
+            val tIn = clip.transitionIn.lowercase()
+            if (tIn != "none" && localMs < tDur) {
+                val p = (localMs / tDur).coerceIn(0f, 1f)
+                when (tIn) {
+                    "fade", "dissolve" -> alpha *= p
+                    "zoom", "pop" -> { alpha *= p; scaleMul *= 0.6f + 0.4f * p }
+                    "slide-left" -> { alpha *= p; dx += (1f - p) * 0.25f }
+                    "slide-right" -> { alpha *= p; dx -= (1f - p) * 0.25f }
+                    "slide-up" -> { alpha *= p; dy += (1f - p) * 0.25f }
+                    "slide-down" -> { alpha *= p; dy -= (1f - p) * 0.25f }
+                }
+            }
+
+            // Transition OUT
+            val tOut = clip.transitionOut.lowercase()
+            if (tOut != "none" && remMs < tDur) {
+                val p = (remMs / tDur).coerceIn(0f, 1f)
+                when (tOut) {
+                    "fade", "dissolve" -> alpha *= p
+                    "zoom", "pop" -> { alpha *= p; scaleMul *= 0.6f + 0.4f * p }
+                    "slide-left" -> { alpha *= p; dx -= (1f - p) * 0.25f }
+                    "slide-right" -> { alpha *= p; dx += (1f - p) * 0.25f }
+                    "slide-up" -> { alpha *= p; dy -= (1f - p) * 0.25f }
+                    "slide-down" -> { alpha *= p; dy += (1f - p) * 0.25f }
+                }
+            }
+
+            val finalScale = (xf.scale * scaleMul).coerceAtLeast(0.01f)
             return OverlaySettings.Builder()
-                .setAlphaScale(if (active) xf.opacity.coerceIn(0f, 1f) else 0f)
+                .setAlphaScale(alpha.coerceIn(0f, 1f))
                 .setBackgroundFrameAnchor(
-                    (xf.x * 2f).coerceIn(-1f, 1f),
-                    (-xf.y * 2f).coerceIn(-1f, 1f)
+                    ((xf.x + dx) * 2f).coerceIn(-1f, 1f),
+                    (-(xf.y + dy) * 2f).coerceIn(-1f, 1f)
                 )
                 .setOverlayFrameAnchor(0f, 0f)
-                .setScale(xf.scale.coerceAtLeast(0.01f), xf.scale.coerceAtLeast(0.01f))
+                .setScale(finalScale, finalScale)
                 .setRotationDegrees(-xf.rotation)
                 .build()
         }
     }
 }
+
