@@ -29,8 +29,10 @@ object AgentPermissions {
     )
 
     fun isReadOnlyCommand(commandLine: String): Boolean {
-        val verb = commandLine.trim().lowercase().substringBefore(" ").substringBefore(".")
-        return verb in READ_VERBS
+        val head = commandLine.trim().lowercase().substringBefore(" ")
+        val prefix = head.substringBefore(".")
+        val suffix = head.substringAfter(".", "")
+        return prefix in READ_VERBS || suffix in READ_VERBS
     }
 
     fun isDestructiveCommand(commandLine: String): Boolean {
