@@ -3,6 +3,7 @@ package com.jadoonstudio.x.ui
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -75,7 +77,31 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxSize()
         )
         var stageSize by remember { mutableStateOf(IntSize.Zero) }
-        Box(Modifier.fillMaxSize().onSizeChanged { stageSize = it }) {
+        val selectedClip = state.selected
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onSizeChanged { stageSize = it }
+                .pointerInput(selectedClip?.id, stageSize) {
+                    val target = selectedClip ?: return@pointerInput
+                    var curScale = target.scale
+                    var curX = target.offsetX
+                    var curY = target.offsetY
+                    var curRot = target.rotation
+                    detectTransformGestures { _, pan, zoom, rotation ->
+                        if (stageSize.width <= 0 || stageSize.height <= 0) return@detectTransformGestures
+                        if (zoom == 1f && rotation == 0f && pan.x == 0f && pan.y == 0f) return@detectTransformGestures
+                        curScale = (curScale * zoom).coerceIn(0.05f, 4f)
+                        curX = (curX + pan.x / stageSize.width.toFloat()).coerceIn(-0.5f, 0.5f)
+                        curY = (curY + pan.y / stageSize.height.toFloat()).coerceIn(-0.5f, 0.5f)
+                        curRot = ((curRot + rotation + 180f) % 360f) - 180f
+                        vm.execute(
+                            "clip.transform id=${target.id} scale=${"%.3f".format(curScale)} " +
+                                "x=${"%.3f".format(curX)} y=${"%.3f".format(curY)} rot=${"%.1f".format(curRot)}"
+                        )
+                    }
+                }
+        ) {
             val order = project.tracks.withIndex().associate { (i, t) -> t.id to i }
             project.clips
                 .filter {
