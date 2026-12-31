@@ -158,8 +158,13 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
                             val parsed = CommandParser.parse(query)
                             if (parsed != null && CommandRegistry.isValid(parsed.verb)) {
                                 runLine(query)
-                            } else {
-                                    ?: runLine(query, closeOnSuccess = false)
+                                                        } else {
+                                val hit = results.getOrNull(selected)
+                                if (hit != null) {
+                                    query = hit.example.ifBlank { hit.id }
+                                } else {
+                                    runLine(query, closeOnSuccess = false)
+                                }
                             }
                         }
                         true
@@ -230,7 +235,7 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
                         Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (i == selected) XSurface2 else XSurface)
-                            .clickable { query = spec.example.ifBlank { [invalid URL] } }
+                            .clickable { query = spec.example.ifBlank { spec.id } }
                             .padding(12.dp)
                     ) {
                         Row {
