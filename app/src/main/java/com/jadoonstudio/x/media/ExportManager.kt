@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.effect.Presentation
@@ -29,15 +30,18 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * Real hardware MP4 export via Media3 Transformer.
- *  - video sequence: trimmed clips in order; gaps filled with solid PNG items
- *    (Media3 gaps are audio-only, so black image items are the honest filler)
- *  - one audio sequence per sound track; native silence gaps; all mixed
- *  - overlays + resize as composition effects (same bitmaps as frame export)
+ * Real hardware MP4 export via Media3 Transformer (v2).
+ *  - Video sequence: trimmed clips in order; gaps & video-less projects filled with
+ *    solid project background color (`project.bgHex`).
+ *  - Multi-track audio: one sequence per visible audio track; native silence gaps;
+ *    automatically renders on-device `SfxSynth` WAV files for SFX presets; applies
+ *    `ClipAudioProcessor` (volume, mute, fadeIn, fadeOut, pan, 3-band EQ, presets, isolateMode).
+ *  - Overlays + full Phase 2 GPU color cube + transitionIn/Out envelopes + resize.
  *
- * Honest v1 limits (surfaced to the user, documented in README):
- *  - per-clip speed is preview-only; export keeps timeline durations at 1x
- *  - frame rate follows the source/encoder default (no Transformer API)
+ * Honest remaining limits (surfaced clearly to the user):
+ *  - per-clip speed remapping is preview-only in Media3 Transformer 1.5.1
+ *  - output frame rate follows the source/encoder default
+ *  - spatial video blur/vignette/sharpen/grain/chroma key require custom GL shaders (Phase 4)
  */
 class ExportManager(
     private val context: Context,
@@ -64,7 +68,7 @@ class ExportManager(
             state.value = State.Running(0f)
             try {
                 if (project.clips.any { it.speed != 1f }) {
-                    onNote("Note: clip speed is preview-only in v1 export — exporting at original speed")
+                    onNote("Note: clip speed is preview-only in Media3 1.5.1 — exporting at original speed")
                 }
                 val composition = withContext(Dispatchers.IO) { buildComposition(project, height) }
                 val file = File(context.cacheDir, "export_${System.currentTimeMillis()}.mp4")
@@ -76,8 +80,9 @@ class ExportManager(
                         override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                             scope.launch {
                                 progressJob?.cancel()
+                                val safeName = project.name.replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "export" }
                                 val saved = withContext(Dispatchers.IO) {
-                                    MediaSaver.saveVideo(context, file, "JadoonX_${project.name.replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "export" }}.mp4")
+                                    MediaSaver.saveVideo(context, file, "JadoonX_$safeName.mp4")
                                 }
                                 state.value = State.Done(saved.uri.toString(), saved.displayPath)
                                 onNote("Exported ✓ ${saved.displayPath}")
@@ -125,15 +130,18 @@ class ExportManager(
         val firstSize = vids.firstOrNull()?.uri?.let { MediaProbe.videoSize(context, it) }
         val srcW = firstSize?.first ?: 1280
         val srcH = firstSize?.second ?: (1280f * project.ratioH / project.ratioW).toInt().coerceAtLeast(2)
+        val bgHex = project.bgHex.ifBlank { "#090412" }
 
         val videoSeq = EditedMediaItemSequence.Builder()
         if (vids.isEmpty()) {
             val dur = if (project.durationMs > 0) project.durationMs else 4000L
-            videoSeq.addItem(imageItem(SolidBase.file(context, srcW, srcH), dur))
+            videoSeq.addItem(imageItem(SolidBase.file(context, srcW, srcH, bgHex), dur))
         } else {
             var cursor = 0L
             for (v in vids) {
-                if (v.startMs > cursor) videoSeq.addItem(imageItem(SolidBase.file(context, srcW, srcH), v.startMs - cursor))
+                if (v.startMs > cursor) {
+                    videoSeq.addItem(imageItem(SolidBase.file(context, srcW, srcH, bgHex), v.startMs - cursor))
+                }
                 videoSeq.addItem(videoItem(v))
                 cursor = v.endMs
             }
@@ -141,13 +149,15 @@ class ExportManager(
 
         val sequences = mutableListOf(videoSeq.build())
         project.tracks.filter { it.isAudio && it.visible }.forEach { track ->
-            val clips = project.clipsOn(track.id).filter { it.kind == ClipKind.AUDIO && it.uri != null }
+            val clips = project.clipsOn(track.id)
+                .filter { it.kind == ClipKind.AUDIO && (!it.uri.isNullOrBlank() || it.sfxPreset.isNotBlank()) }
             if (clips.isEmpty()) return@forEach
             val seq = EditedMediaItemSequence.Builder()
             var cursor = 0L
             for (c in clips) {
+                val resolved = resolveAudioUri(c) ?: continue
                 if (c.startMs > cursor) seq.addGap((c.startMs - cursor) * 1000L)
-                seq.addItem(audioItem(c))
+                seq.addItem(audioItem(c, resolved))
                 cursor = c.endMs
             }
             sequences.add(seq.build())
@@ -159,9 +169,17 @@ class ExportManager(
             .build()
     }
 
-    private fun clipWindow(c: Clip): MediaItem =
+    private fun resolveAudioUri(c: Clip): Uri? {
+        if (!c.uri.isNullOrBlank()) return MediaProbe.uri(c.uri)
+        if (c.sfxPreset.isNotBlank()) {
+            return runCatching { Uri.fromFile(SfxSynth.render(context, c.sfxPreset)) }.getOrNull()
+        }
+        return null
+    }
+
+    private fun clipWindow(c: Clip, uri: Uri): MediaItem =
         MediaItem.Builder()
-            .setUri(MediaProbe.uri(c.uri!!))
+            .setUri(uri)
             .setClippingConfiguration(
                 MediaItem.ClippingConfiguration.Builder()
                     .setStartPositionMs(c.sourceOffsetMs)
@@ -171,44 +189,48 @@ class ExportManager(
             .build()
 
     private fun videoItem(c: Clip): EditedMediaItem {
-        val audio = mutableListOf<androidx.media3.common.audio.AudioProcessor>()
-        val gain = if (c.muted) 0f else c.volume
-        if (gain != 1f) audio.add(VolumeAudioProcessor(gain))
-        return EditedMediaItem.Builder(clipWindow(c))
-            .setEffects(Effects(audio, EffectsFactory.clipVideoEffects(c)))
+        val audioProcessors = mutableListOf<androidx.media3.common.audio.AudioProcessor>()
+        val dsp = ClipAudioProcessor.fromClip(c)
+        if (!dsp.isNoOp()) audioProcessors.add(dsp)
+        return EditedMediaItem.Builder(clipWindow(c, MediaProbe.uri(c.uri!!)))
+            .setEffects(Effects(audioProcessors, EffectsFactory.clipVideoEffects(c)))
             .setRemoveAudio(c.muted || !MediaProbe.hasAudio(context, c.uri!!))
             .build()
     }
 
-    private fun audioItem(c: Clip): EditedMediaItem {
-        val audio = mutableListOf<androidx.media3.common.audio.AudioProcessor>()
-        val gain = if (c.muted) 0f else c.volume
-        if (gain != 1f) audio.add(VolumeAudioProcessor(gain))
-        return EditedMediaItem.Builder(clipWindow(c))
-            .setEffects(Effects(audio, emptyList()))
+    private fun audioItem(c: Clip, uri: Uri): EditedMediaItem {
+        val audioProcessors = mutableListOf<androidx.media3.common.audio.AudioProcessor>()
+        val dsp = ClipAudioProcessor.fromClip(c)
+        if (!dsp.isNoOp()) audioProcessors.add(dsp)
+        return EditedMediaItem.Builder(clipWindow(c, uri))
+            .setEffects(Effects(audioProcessors, emptyList()))
             .setRemoveAudio(c.muted)
             .setRemoveVideo(true)
             .build()
     }
 
     private fun imageItem(file: File, durationMs: Long): EditedMediaItem =
-        EditedMediaItem.Builder(MediaItem.fromUri(android.net.Uri.fromFile(file)))
+        EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(file)))
             .setDurationUs(durationMs * 1000L)
             .setRemoveAudio(true)
             .build()
 }
 
-/** Solid black PNG base for gaps and video-less projects (cached per size). */
+/** Solid color PNG base for gaps and video-less projects (cached per size + hex). */
 private object SolidBase {
-    fun file(context: Context, w: Int, h: Int): File {
+    fun file(context: Context, w: Int, h: Int, hex: String): File {
+        val safeHex = hex.trim().ifBlank { "#090412" }
+        val key = safeHex.replace("#", "")
         val dir = File(context.cacheDir, "base").apply { mkdirs() }
-        val f = File(dir, "black_${w}x$h.png")
+        val f = File(dir, "bg_${w}x${h}_$key.png")
         if (!f.exists()) {
+            val color = runCatching { Color.parseColor(safeHex) }.getOrDefault(Color.parseColor("#090412"))
             val bmp = Bitmap.createBitmap(w.coerceAtLeast(2), h.coerceAtLeast(2), Bitmap.Config.ARGB_8888)
-            Canvas(bmp).drawColor(Color.BLACK)
+            Canvas(bmp).drawColor(color)
             f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bmp.recycle()
         }
         return f
     }
 }
+
