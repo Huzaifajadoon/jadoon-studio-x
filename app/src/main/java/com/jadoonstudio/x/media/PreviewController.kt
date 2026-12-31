@@ -252,7 +252,7 @@ class PreviewController(
     private fun fxKey(c: Clip): String =
         "${c.lut}|${c.brightness}|${c.contrast}|${c.saturation}|${c.hue}|${c.temperature}|${c.tint}|" +
             "${c.fxPreset}|${c.blur}|${c.vignette}|${c.sharpen}|${c.grain}|" +
-            "${c.chromaEnabled}|${c.chromaColorHex}|${c.chromaTolerance}|${c.chromaFeather}|${c.chromaSpill}|" +
+            "${c.chromaEnabled}|${c.chromaHex}|${c.chromaTolerance}|${c.chromaFeather}|${c.chromaSpill}|" +
             "${c.blendMode}|${c.cropT}|${c.cropB}|${c.cropL}|${c.cropR}|${c.scale}|${c.rotation}|${c.flipH}|${c.flipV}"
 
     fun release() {
@@ -366,4 +366,3 @@ private class LiveAudioDspProcessor : BaseAudioProcessor() {
         out.flip()
     }
 }
-
