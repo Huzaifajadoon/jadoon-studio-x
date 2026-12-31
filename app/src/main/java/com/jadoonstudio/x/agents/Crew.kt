@@ -157,6 +157,11 @@ class Crew(
     }
 
     fun approve(id: String) {
+                if (settings().accessMode == AgentAccessMode.READ_ONLY) {
+            onNote("Read-Only mode is ON — switch to Ask First or Auto Allow in Settings to apply plans")
+            return
+                }
+            
         val plan = pending.remove(id)
         if (plan == null) { onNote("Plan '$id' not found (already applied or rejected)"); return }
         if (plan.commands.isEmpty()) { onNote("${plan.title}: nothing to apply"); return }
