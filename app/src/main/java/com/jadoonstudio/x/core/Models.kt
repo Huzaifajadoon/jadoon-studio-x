@@ -21,10 +21,17 @@ data class Xf(
     val opacity: Float
 )
 
+data class TimelineMarker(
+    val id: String = UUID.randomUUID().toString(),
+    val timeMs: Long,
+    val label: String = "Marker",
+    val colorHex: String = "#D6BCFF"
+)
+
 /**
  * A clip on the timeline. [uri] is a plain String so the whole core stays
  * Android-free and unit-testable; the media layer converts to android.net.Uri.
- * x/y offsets are fractions of stage size (-0.5..0.5 typical).
+ * All new pro fields carry safe defaults so existing call sites stay 100% valid.
  */
 data class Clip(
     val id: String = UUID.randomUUID().toString(),
@@ -38,20 +45,69 @@ data class Clip(
     val speed: Float = 1f,
     val volume: Float = 1f,
     val muted: Boolean = false,
+    // Audio pro controls
+    val pan: Float = 0f,               // -100 (left) .. 100 (right)
+    val fadeInMs: Long = 0L,
+    val fadeOutMs: Long = 0L,
+    val eqLow: Float = 0f,             // -12 .. +12 dB
+    val eqMid: Float = 0f,             // -12 .. +12 dB
+    val eqHigh: Float = 0f,            // -12 .. +12 dB
+    val audioPreset: String = "flat",
+    val isolateMode: String = "flat",  // flat | voice | music
+    val sfxPreset: String = "",
+    // Text pro controls
     val text: String = "",
     val textColorHex: String = "#FFFFFF",
     val bgColorHex: String = "",
     val fontSizeSp: Float = 26f,
+    val fontFamily: String = "Inter",
+    val fontWeight: Int = 700,
     val bold: Boolean = false,
-    val shapeColorHex: String = "#22D3EE",
+    val textAlign: String = "center",  // left | center | right
+    val letterSpacing: Float = 0f,
+    val lineHeight: Float = 1.2f,
+    val shadowBlur: Float = 0f,
+    val glowBlur: Float = 0f,
+    val glowColorHex: String = "#9B5CFF",
+    val strokeWidth: Float = 0f,
+    val strokeColorHex: String = "#000000",
+    // Shape / mask / blend
+    val shapeType: String = "rect",
+    val shapeColorHex: String = "#9B5CFF",
+    val blendMode: String = "source-over",
+    val mask: String = "none",
+    val maskFeather: Float = 0f,
+    val cornerRadius: Float = 0f,
+    // Crop
     val cropT: Float = 0f,
     val cropB: Float = 0f,
     val cropL: Float = 0f,
     val cropR: Float = 0f,
+    // Color & VFX
     val lut: String = "none",
     val brightness: Float = 1f,
     val contrast: Float = 1f,
     val saturation: Float = 1f,
+    val hue: Float = 0f,               // -180 .. 180 deg
+    val blur: Float = 0f,              // 0 .. 20 px
+    val vignette: Float = 0f,          // 0 .. 100 %
+    val sharpen: Float = 0f,           // 0 .. 100 %
+    val grain: Float = 0f,             // 0 .. 100 %
+    val temperature: Float = 0f,       // -100 .. 100
+    val tint: Float = 0f,              // -100 .. 100
+    val fxPreset: String = "none",
+    // Chroma key (green/blue screen)
+    val chromaEnabled: Boolean = false,
+    val chromaHex: String = "#00FF00",
+    val chromaTolerance: Float = 38f,
+    val chromaFeather: Float = 12f,
+    val chromaSpill: Float = 35f,
+    // Transitions & animation
+    val transitionIn: String = "none",
+    val transitionOut: String = "none",
+    val transitionDurMs: Long = 500L,
+    val anim: String = "none",
+    // Transform
     val scale: Float = 1f,
     val offsetX: Float = 0f,
     val offsetY: Float = 0f,
@@ -59,6 +115,8 @@ data class Clip(
     val opacity: Float = 1f,
     val flipH: Boolean = false,
     val flipV: Boolean = false,
+    // Grouping / keyframes
+    val groupId: String? = null,
     val kfCurve: List<Float> = listOf(0.42f, 0f, 0.58f, 1f),
     val kfs: List<Keyframe> = emptyList()
 ) {
@@ -79,8 +137,12 @@ data class Project(
     val name: String = "Untitled",
     val ratioW: Int = 16,
     val ratioH: Int = 9,
+    val fps: Int = 30,
+    val bgHex: String = "#090412",
+    val snapEnabled: Boolean = true,
     val tracks: List<Track> = defaultTracks(),
     val clips: List<Clip> = emptyList(),
+    val markers: List<TimelineMarker> = emptyList(),
     val meta: Map<String, String> = emptyMap(),
     val createdAt: Long = System.currentTimeMillis()
 ) {
@@ -108,3 +170,4 @@ data class EditorState(
 ) {
     val selected: Clip? get() = project.clip(selectedClipId)
 }
+
