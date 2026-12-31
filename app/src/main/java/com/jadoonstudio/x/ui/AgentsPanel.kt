@@ -220,10 +220,8 @@ private fun QuickRunTab(vm: StudioViewModel) {
                             val results = vm.engine.executeBatch(lines, "Jadoon AI")
                             val okCount = results.count { it.ok }
                             pushBlock(
-                                lines.joinToString("
-"),
-                                results.joinToString("
-") { if (it.ok) "✓ ${it.message}" else "✗ ${it.message}" },
+                                lines.joinToString("\n"),
+                                results.joinToString("\n") { if (it.ok) "✓ ${it.message}" else "✗ ${it.message}" },
                                 okCount == results.size,
                                 "Quick Run"
                             )
@@ -255,8 +253,7 @@ private fun QuickRunTab(vm: StudioViewModel) {
                         val okCount = results.count { it.ok }
                         pushBlock(
                             block,
-                            results.joinToString("
-") { if (it.ok) "✓ ${it.message}" else "✗ ${it.message}" },
+                            results.joinToString("\n") { if (it.ok) "✓ ${it.message}" else "✗ ${it.message}" },
                             okCount == results.size,
                             recipe.label
                         )
@@ -282,8 +279,7 @@ private fun QuickRunTab(vm: StudioViewModel) {
                     blocks = blocks.map {
                         if (it.id == blk.id) it.copy(
                             status = if (res.all { r -> r.ok }) CommandBlockStatus.APPLIED else CommandBlockStatus.FAILED,
-                            output = res.joinToString("
-") { r -> if (r.ok) "✓ ${r.message}" else "✗ ${r.message}" }
+                            output = res.joinToString("\n") { r -> if (r.ok) "✓ ${r.message}" else "✗ ${r.message}" }
                         ) else it
                     }
                 },
@@ -296,8 +292,7 @@ private fun QuickRunTab(vm: StudioViewModel) {
                     val res = vm.engine.executeBatch(lines, blk.sourceLabel)
                     pushBlock(
                         blk.command,
-                        res.joinToString("
-") { r -> if (r.ok) "✓ ${r.message}" else "✗ ${r.message}" },
+                        res.joinToString("\n") { r -> if (r.ok) "✓ ${r.message}" else "✗ ${r.message}" },
                         res.all { r -> r.ok },
                         "Re-run"
                     )
@@ -538,7 +533,7 @@ private fun ApiAgentsTab(vm: StudioViewModel) {
                                             SpecialistAdapters.buildAssemblyAiRequest(apiKey, specMediaUrl)
                                         )
                                         else -> SpecialistAdapters.executeJson(
-                                            SpecialistAdapters.buildShotstackRequest(apiKey, specPrompt.ifBlank { "{"tracks":[]}" })
+                                            SpecialistAdapters.buildShotstackRequest(apiKey, specPrompt.ifBlank { "{\"tracks\":[]}" })
                                         )
                                     }
                                 }
