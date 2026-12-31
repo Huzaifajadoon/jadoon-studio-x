@@ -4,12 +4,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.annotation.OptIn
 import androidx.media3.common.Effect
-import androidx.media3.common.OverlaySettings
+import androidx.media3.effect.OverlaySettings
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.Crop
 import androidx.media3.effect.OverlayEffect
-import androidx.media3.effect.StaticOverlaySettings
 import androidx.media3.effect.TextureOverlay
 import com.google.common.collect.ImmutableList
 import androidx.media3.effect.Presentation
@@ -126,7 +125,7 @@ object EffectsFactory {
             val ms = presentationTimeUs / 1000L
             val active = ms >= clip.startMs && ms < clip.endMs
             if (!active) {
-                return StaticOverlaySettings.Builder().setAlphaScale(0f).build()
+                        return OverlaySettings.Builder().setAlphaScale(0f).build()
             }
             val localMs = (ms - clip.startMs).coerceAtLeast(0L)
             val remMs = (clip.endMs - ms).coerceAtLeast(0L)
@@ -168,7 +167,7 @@ object EffectsFactory {
             }
 
             val finalScale = (xf.scale * scaleMul).coerceAtLeast(0.01f)
-            return StaticOverlaySettings.Builder()
+                return OverlaySettings.Builder()
                 .setAlphaScale(alpha.coerceIn(0f, 1f))
                 .setBackgroundFrameAnchor(
                     ((xf.x + dx) * 2f).coerceIn(-1f, 1f),
