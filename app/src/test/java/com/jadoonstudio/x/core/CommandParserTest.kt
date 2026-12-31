@@ -68,9 +68,9 @@ class CommandParserTest {
         assertTrue(CommandParser.parse("clip.mute")!!.b("on", true))
     }
 
-    @Test fun registryHasExactly66UniqueCommands() {
-        assertEquals(66, CommandRegistry.specs.size)
-        assertEquals(66, CommandRegistry.specs.map { it.id }.distinct().size)
+    @Test fun registryHasAllUniqueCommands() {
+        assertTrue("Expected >= 90 commands", CommandRegistry.specs.size >= 90)
+        assertEquals(CommandRegistry.specs.size, CommandRegistry.specs.map { it.id }.distinct().size)
     }
 
     @Test fun everyExampleParsesToItsOwnVerb() {
@@ -97,5 +97,12 @@ class CommandParserTest {
         assertTrue(CommandRegistry.isValid("captions.shift"))
         assertTrue(CommandRegistry.isValid("playhead.next"))
         assertTrue(CommandRegistry.isValid("playhead.prev"))
+        assertTrue(CommandRegistry.isValid("audio.eq"))
+        assertTrue(CommandRegistry.isValid("audio.duck"))
+        assertTrue(CommandRegistry.isValid("sfx.add"))
+        assertTrue(CommandRegistry.isValid("clip.chroma"))
+        assertTrue(CommandRegistry.isValid("clip.mask"))
+        assertTrue(CommandRegistry.isValid("timeline.beats"))
     }
 }
+
