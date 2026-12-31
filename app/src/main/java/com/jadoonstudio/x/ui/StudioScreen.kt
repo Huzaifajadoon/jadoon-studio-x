@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,11 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -25,11 +24,8 @@ import androidx.compose.material.icons.filled.Redo
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.Undo
-import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +43,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,14 +52,12 @@ import com.jadoonstudio.x.StudioViewModel
 
 private fun clock(ms: Long): String {
     val v = ms.coerceAtLeast(0L)
-    return "%d:%02d.%03d".format(v / 60000L, (v % 60000L) / 1000L, v % 1000L)
+    return "%d:%02d.%02d".format(v / 60000L, (v % 60000L) / 1000L, (v % 1000L) / 10L)
 }
 
 /**
- * The editing room: stage preview, transport, multi-track timeline and
- * inspector. Keyboard (bubbling onKeyEvent, so text fields keep their keys):
- * Space = toggle, Delete = clip.delete, ←/→ = playhead.nudge ∓100ms,
- * Shift+←/→ = playhead.prev / playhead.next.
+ * Uncluttered mobile-first Purple-Glass Studio editing room.
+ * Keyboard: Space = toggle, Delete = clip.delete, ←/→ = nudge, Shift+←/→ = prev/next edge.
  */
 @Composable
 fun StudioScreen(
@@ -111,60 +106,73 @@ fun StudioScreen(
                 }
             }
     ) {
-        // Top bar
+        // Minimal Top Bar
         Row(
-            Modifier.fillMaxWidth().background(XSurface).padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+            Modifier.fillMaxWidth().background(XSurface).padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             IconAction(Icons.Default.ArrowBack, "Back to hub", onClick = onBack)
             Text(
                 project.name,
-                Modifier.weight(1f).padding(horizontal = 6.dp),
-                color = XText, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                Modifier.weight(1f).padding(horizontal = 4.dp),
+                color = XText, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            IconAction(Icons.Default.Undo, "Undo (Ctrl+Z)", tint = if (vm.engine.canUndo) XText else XMuted) { vm.execute("undo") }
-            IconAction(Icons.Default.Redo, "Redo (Ctrl+Shift+Z)", tint = if (vm.engine.canRedo) XText else XMuted) { vm.execute("redo") }
-            IconAction(Icons.Default.Save, "Save project (Ctrl+S)", tint = XCyan) { vm.execute("project.save") }
-            IconAction(Icons.Default.SmartToy, "AI crew", tint = XOrange, onClick = onAgents)
-            IconAction(Icons.Default.Terminal, "Command palette (Ctrl+K)", onClick = onPalette)
+            PillButton("✦ AI", accent = true, onClick = onAgents)
+            IconAction(Icons.Default.Undo, "Undo", tint = if (vm.engine.canUndo) XText else XMuted) { vm.execute("undo") }
+            IconAction(Icons.Default.Redo, "Redo", tint = if (vm.engine.canRedo) XText else XMuted) { vm.execute("redo") }
+            IconAction(Icons.Default.Save, "Save", tint = XLavender) { vm.execute("project.save") }
+            IconAction(Icons.Default.Terminal, "Commands", tint = XText, onClick = onPalette)
             IconAction(Icons.Default.FileDownload, "Export", tint = XGreen, onClick = onExport)
         }
 
-        StageView(vm, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+        // Video Preview Stage
+        StageView(vm, Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
 
-        // Transport row
+        // Crisp Transport Row
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconAction(Icons.Default.SkipPrevious, "Seek to start") { vm.execute("playhead.seek ms=0") }
+            IconAction(Icons.Default.SkipPrevious, "Start") { vm.execute("playhead.seek ms=0") }
             IconAction(
                 if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                "Play / pause (Space)",
-                tint = XCyan
+                "Play / Pause",
+                tint = XLavender
             ) { vm.execute("toggle") }
-            IconAction(Icons.Default.SkipNext, "Seek to end") { vm.execute("playhead.seek ms=${project.durationMs}") }
+            IconAction(Icons.Default.SkipNext, "End") { vm.execute("playhead.seek ms=${project.durationMs}") }
             Text(
                 "${clock(state.playheadMs)} / ${clock(project.durationMs)}",
-                color = XMuted, fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 6.dp)
+                color = XLavender, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                modifier = Modifier.padding(horizontal = 4.dp)
             )
             Spacer(Modifier.weight(1f))
-            IconAction(Icons.Default.Title, "Add title", tint = XGreen) {
-                vm.execute("clip.add kind=text text=\"Title\" start=${state.playheadMs} dur=3000")
-            }
-            IconAction(Icons.Default.CropSquare, "Add shape") {
-                vm.execute("clip.add kind=shape start=${state.playheadMs} dur=3000")
-            }
-            IconAction(Icons.Default.ContentCut, "Split at playhead") { vm.execute("clip.split") }
-            IconAction(Icons.Default.VideoFile, "Import media", tint = XOrange) {
+            PillButton("+ Import", primary = true) {
                 importLauncher.launch(arrayOf("video/*", "audio/*", "image/*"))
             }
         }
 
-        Spacer(Modifier.height(6.dp))
-        TimelineView(vm, Modifier.height((24 + 52 * project.tracks.size).dp))
+        // Scrollable Quick Action Strip (matches hzf-tv uncluttered mobile toolbar)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            PillButton("✂ Split") { vm.execute("clip.split") }
+            PillButton("+ Text") { vm.execute("clip.add kind=text text=\"Title\" start=${state.playheadMs} dur=3000") }
+            PillButton("+ Shape") { vm.execute("clip.add kind=shape type=star start=${state.playheadMs} dur=3000") }
+            PillButton("+ SFX") { vm.execute("sfx.add preset=whoosh-tight") }
+            PillButton("Marker") { vm.execute("marker.add label=\"Mark\"") }
+            PillButton("Beats") { vm.execute("timeline.beats bpm=120 count=16") }
+            PillButton("Ratio ${project.ratioW}:${project.ratioH}") {
+                val next = if (project.ratioW == 9) "16:9" else "9:16"
+                vm.execute("project.ratio ratio=$next")
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+        TimelineView(vm, Modifier.height((24 + 50 * project.tracks.size).dp))
         InspectorPanel(vm, Modifier.weight(1f))
     }
 }
+
