@@ -1,0 +1,1577 @@
+diff --git a/README.md b/README.md
+index e69de29..bcc08d5 100644
+--- a/README.md
++++ b/README.md
+@@ -0,0 +1,48 @@
++# Jadoon Studio X
++
++Pure native Android video editor built with **Kotlin**, **Jetpack Compose**, **Material 3**, and **Media3 1.5.1** (`compileSdk`/`targetSdk 35`, `minSdk 26`, JVM 17, zero WebView).
++
++## Architecture
++
++Everything—buttons, gestures, command palette, macros, AI agents, deep links, and broadcasts—flows through a single execution funnel:
++
++```
++UI / Gestures / Palette / Agents / Broadcasts
++        └── StudioViewModel.execute()
++                └── core/Engine.execute()  (pure Kotlin, zero Android imports)
++                        ├── Undo/Redo stack + beginBatch()/endBatch()
++                        ├── Macro recording (portable, UUID-stripped)
++                        ├── Global track.locked enforcement
++                        └── EngineHost (Media3 preview, Transformer export, storage)
++```
++
++- **`core/`** — Pure Kotlin, Android-free engine, models, parser, 99-command `CommandRegistry` (64 `EDITABLE` mutating commands), typo fallback (`TypoCorrector`), catalogs, and SRT codec.
++- **`media/`** — Media3 `ExoPlayer` live preview with real-time PCM DSP (`LiveAudioDspProcessor`), hardware MP4 export via `Transformer` (`ExportManager`), single-source-of-truth `ClipAudioProcessor`, custom GLSL `VideoFxShader`, `OverlayBitmaps` (16 vector shapes + styled text/masks), and `SfxSynth`.
++- **`agents/`** — 14 local deterministic agent brains, remote LLM provider presets (Ollama/LM Studio/OpenAI/Anthropic/Gemini/etc.), specialist media API tab routing (`VIDEO_AI` providers excluded from `Providers.chat`), and permission-gated `Crew` plans.
++- **`ui/`** — Purple-Glass Compose studio, batched multi-touch `StageView`, marker & magnetic-snap `TimelineView`, keyboard-driven `CommandPalette` (Tab autocomplete, ↑/↓ history, inline stdout/stderr), and diff-aware `CommandBlocksView`.
++- **`data/`** — `ProjectStore`, `ProjectBackup` (`.jdx.zip`), `MacroStoreImpl`, `SettingsStore`, and Keystore-backed `KeyVault`.
++
++## Build & Test
++
++```bash
++# Run JVM unit tests
++gradle :app:testDebugUnitTest --no-daemon
++
++# Build debug APK
++gradle :app:assembleDebug --no-daemon
++```
++
++GitHub Actions (`.github/workflows/build-apk.yml`) runs both `:app:testDebugUnitTest` and `:app:assembleDebug` on every push to `main`.
++
++## Security Hardening
++
++- Cleartext HTTP traffic is blocked globally via `res/xml/network_security_config.xml` and allowed only for loopback (`127.0.0.1` / `localhost`) local LLM servers.
++- `android:allowBackup="false"` prevents plaintext preference/data leakage into cloud backups.
++- `CommandReceiver` is protected by signature permission `com.jadoonstudio.x.permission.RUN_COMMANDS`.
++- `jadoonx://run?cmd=...` deep links require explicit opt-in via `SettingsStore.externalControlEnabled` (default `false`).
++
++## Command & Agent Quick Reference
++
++- Open the **Command Palette** (`Ctrl+K` / terminal icon) to search all **99 commands** or switch to natural-language mode.
++- Common commands: `project.new`, `project.ratio ratio=9:16`, `clip.add kind=text text="Title" dur=3000`, `clip.split at=2000`, `clip.split_all`, `clip.trim_left`, `clip.layer_up`/`clip.layer_down`, `audio.preset`, `audio.isolate mode=voice`, `audio.eq`, `audio.duck`, `audio.normalize`, `sfx.add preset=whoosh-tight`, `marker.add`, `timeline.snap on=true`, `timeline.beats bpm=120`.
++- See [ROADMAP.md](ROADMAP.md) for upcoming parity features.
+diff --git a/ROADMAP.md b/ROADMAP.md
+new file mode 100644
+index 0000000..2d0df13
+--- /dev/null
++++ b/ROADMAP.md
+@@ -0,0 +1,14 @@
++# Jadoon Studio X — Engineering Roadmap
++
++Follow-up architecture and parity items tracked after the P0–P2 hardening pass:
++
++1. **Timeline Waveforms & Filmstrips** — Render cached PCM amplitude peaks on audio clips and thumbnail filmstrips on video clips.
++2. **SMPTE Timecode (`HH:MM:SS:FF`)** — Replace decimal `MM:SS.cc` clock display with frame-accurate SMPTE timecode keyed to `project.fps`.
++3. **NLE Keyboard Shortcuts (`J`/`K`/`L`, `I`/`O`, `B`/`S`)** — Shuttle playback speed control, In/Out range marks, and blade/split shortcuts.
++4. **Inline Keyframe Diamonds & Speed-Ramp Curves** — Show draggable keyframe markers directly inside timeline clips plus visual Bézier speed curves.
++5. **Real Multi-Track Video Compositing** — Composite secondary overlapping video tracks visually (PiP/alpha/blend) instead of audio-only fallback lanes in `ExportManager`.
++6. **Exported Media3 Speed Remapping** — Apply per-clip speed changes in hardware MP4 export (currently preview-only in Media3 1.5.1).
++7. **File-Based PCM RMS / LUFS Normalization & Dynamic Sidechain Ducking** — Replace reference dB target scaling and fixed ducking with a real PCM loudness scan pass and dialogue-triggered envelope follower.
++8. **File-Based ASR Word Timestamps** — Connect on-device/cloud ASR adapters to produce word-level animated caption timings.
++9. **Proxy Caching** — Generate low-resolution scrub proxies for 4K/high-bitrate footage to keep timeline scrubbing smooth on mid-range devices.
++10. **Optical Flow Frame Interpolation** — Optional slow-motion interpolation for sub-1.0x clips.
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 8225e04..bda47da 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -7,17 +7,22 @@
+     <uses-permission android:name="android.permission.INTERNET" />
+     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+ 
++    <!-- Signature-level permission protecting external command broadcasts from arbitrary local apps. -->
++    <permission
++        android:name="com.jadoonstudio.x.permission.RUN_COMMANDS"
++        android:protectionLevel="signature" />
++
+     <uses-feature android:name="android.software.leanback" android:required="false" />
+     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+ 
+     <application
+         android:name=".XApp"
+-        android:allowBackup="true"
++        android:allowBackup="false"
+         android:icon="@drawable/ic_launcher"
+         android:label="@string/app_name"
+         android:supportsRtl="true"
+         android:largeHeap="true"
+-        android:usesCleartextTraffic="true"
++        android:networkSecurityConfig="@xml/network_security_config"
+         android:theme="@style/Theme.JadoonX">
+ 
+         <activity
+@@ -50,6 +55,7 @@
+              adb shell am broadcast -a com.jadoonstudio.x.RUN -n com.jadoonstudio.x/.CommandReceiver \-\-es cmd "clip.split at=2000" -->
+         <receiver
+             android:name=".CommandReceiver"
++            android:permission="com.jadoonstudio.x.permission.RUN_COMMANDS"
+             android:exported="true">
+             <intent-filter>
+                 <action android:name="com.jadoonstudio.x.RUN" />
+diff --git a/app/src/main/java/com/jadoonstudio/x/MainActivity.kt b/app/src/main/java/com/jadoonstudio/x/MainActivity.kt
+index 02df299..5b58000 100644
+--- a/app/src/main/java/com/jadoonstudio/x/MainActivity.kt
++++ b/app/src/main/java/com/jadoonstudio/x/MainActivity.kt
+@@ -39,6 +39,10 @@ class MainActivity : ComponentActivity() {
+             Intent.ACTION_VIEW -> {
+                 val data = intent.data ?: return
+                 if (data.scheme != "jadoonx") return
++                if (!vm.settings.externalControlEnabled) {
++                    vm.notify("External control disabled — enable it in Settings to allow jadoonx://run links")
++                    return
++                }
+                 val cmd = data.getQueryParameter("cmd") ?: return
+                 val parsed = CommandParser.parse(cmd)
+                 if (parsed != null && CommandRegistry.isValid(parsed.verb)) {
+diff --git a/app/src/main/java/com/jadoonstudio/x/StudioViewModel.kt b/app/src/main/java/com/jadoonstudio/x/StudioViewModel.kt
+index a24261a..5eaa12a 100644
+--- a/app/src/main/java/com/jadoonstudio/x/StudioViewModel.kt
++++ b/app/src/main/java/com/jadoonstudio/x/StudioViewModel.kt
+@@ -136,8 +136,35 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
+ 
+     // ---- EngineHost -------------------------------------------------------
+ 
+-    override fun probeDurationMs(uri: String): Long = MediaProbe.durationMs(getApplication(), uri)
+-    override fun probeKind(uri: String): ClipKind = MediaProbe.kind(getApplication(), uri)
++    private val durationCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
++    private val kindCache = java.util.concurrent.ConcurrentHashMap<String, ClipKind>()
++
++    /** Pre-probes media metadata on Dispatchers.IO before executing import.media on the main thread. */
++    fun importMediaAsync(uris: List<String>, rippleVideo: Boolean = true) {
++        viewModelScope.launch {
++            val probed = withContext(Dispatchers.IO) {
++                uris.map { uri ->
++                    val k = MediaProbe.kind(getApplication(), uri)
++                    val d = MediaProbe.durationMs(getApplication(), uri)
++                    kindCache[uri] = k
++                    durationCache[uri] = d
++                    uri to k
++                }
++            }
++            var hasVideo = false
++            probed.forEach { (uri, kind) ->
++                if (kind == ClipKind.VIDEO) hasVideo = true
++                execute("import.media uri=\"$uri\"")
++            }
++            if (rippleVideo && hasVideo) execute("timeline.ripple")
++        }
++    }
++
++    override fun probeDurationMs(uri: String): Long =
++        durationCache.getOrPut(uri) { MediaProbe.durationMs(getApplication(), uri) }
++
++    override fun probeKind(uri: String): ClipKind =
++        kindCache.getOrPut(uri) { MediaProbe.kind(getApplication(), uri) }
+     override fun setPlaying(playing: Boolean) = preview.setPlaying(playing)
+     override fun requestSeek(ms: Long) = preview.seek(ms)
+ 
+diff --git a/app/src/main/java/com/jadoonstudio/x/agents/AgentBrains2.kt b/app/src/main/java/com/jadoonstudio/x/agents/AgentBrains2.kt
+index e1f54ec..13ac520 100644
+--- a/app/src/main/java/com/jadoonstudio/x/agents/AgentBrains2.kt
++++ b/app/src/main/java/com/jadoonstudio/x/agents/AgentBrains2.kt
+@@ -31,8 +31,8 @@ internal fun localBrain2(role: String, intent: String, p: Project, sel: String?)
+             return out
+         }
+         "sfx" -> {
+-            return vids.drop(1).mapIndexed { i, v ->
+-                "clip.add kind=text text=\"🔊 SFX: whoosh\" start=${v.startMs} dur=900 size=16 color=#F59E0B name=\"SFX cue ${i + 1}\""
++            return vids.drop(1).map { v ->
++                "sfx.add preset=whoosh-tight start=${v.startMs}"
+             }
+         }
+         "thumbnail" -> {
+@@ -96,7 +96,7 @@ internal fun localSummary(role: String, cmds: List<String>, p: Project): String
+     "typography" -> "Titles styled for readability; captions restyled in one shot."
+     "captions" -> "Captions spread across ${p.durationMs}ms and styled."
+     "sound" -> "Dialogue at 100%, music ducked. Adjust with clip.volume."
+-    "sfx" -> "${cmds.size} SFX cue markers placed at cut points (drop real SFX audio on the Sound track)."
++    "sfx" -> "${cmds.size} whoosh-tight SFX clip(s) added at cut points on the Sound track."
+     "thumbnail" -> "Strongest frame saved as PNG + title metadata set."
+     "metadata" -> "Publish-ready title, description and tags saved."
+     "scout" -> "Missing pieces fixed: ${cmds.size} improvement(s). Empty plan = already complete."
+diff --git a/app/src/main/java/com/jadoonstudio/x/agents/Crew.kt b/app/src/main/java/com/jadoonstudio/x/agents/Crew.kt
+index db30223..c259e94 100644
+--- a/app/src/main/java/com/jadoonstudio/x/agents/Crew.kt
++++ b/app/src/main/java/com/jadoonstudio/x/agents/Crew.kt
+@@ -18,7 +18,9 @@ data class CrewSettings(
+     val accessMode: AgentAccessMode = AgentAccessMode.ASK_BEFORE_APPLY
+ ) {
+     val preset: ProviderPreset get() = Providers.preset(providerId)
++    val isSpecialist: Boolean get() = preset.billingGroup == BillingGroup.VIDEO_AI
+     val hasRemote: Boolean get() = providerId != "local" &&
++        !isSpecialist &&
+         (apiKey.isNotBlank() || !preset.needsKey) &&
+         (baseUrl.isNotBlank() || preset.baseUrl.isNotBlank())
+     val effectiveBase: String get() = baseUrl.ifBlank { preset.baseUrl }
+@@ -50,6 +52,9 @@ class Crew(
+             var source = "free local brain"
+             var cmds: List<String>? = null
+             val s = settings()
++            if (s.isSpecialist) {
++                onNote("${s.preset.label} is a media specialist API — open the Specialist tab to use it directly (falling back to local brain)")
++            }
+             if (s.hasRemote) {
+                 try {
+                     val reply = Providers.chat(
+@@ -106,6 +111,9 @@ class Crew(
+     fun auto(intent: String) {
+         scope.launch {
+             val s = settings()
++            if (s.isSpecialist) {
++                onNote("${s.preset.label} is a media specialist API — open the Specialist tab to use it directly (falling back to local crew)")
++            }
+             val p = engine.state.project
+             val cmds = if (s.hasRemote) {
+                 runCatching {
+diff --git a/app/src/main/java/com/jadoonstudio/x/core/Engine.kt b/app/src/main/java/com/jadoonstudio/x/core/Engine.kt
+index 08752a3..bd0065c 100644
+--- a/app/src/main/java/com/jadoonstudio/x/core/Engine.kt
++++ b/app/src/main/java/com/jadoonstudio/x/core/Engine.kt
+@@ -72,7 +72,7 @@ class Engine(internal val host: EngineHost) {
+     }
+ 
+     fun setPlayhead(ms: Long) {
+-        val clamped = ms.coerceIn(0L, maxOf(state.project.durationMs, ms))
++        val clamped = ms.coerceIn(0L, state.project.durationMs.coerceAtLeast(0L))
+         if (clamped != state.playheadMs) { state = state.copy(playheadMs = clamped); emit() }
+     }
+ 
+@@ -110,7 +110,11 @@ class Engine(internal val host: EngineHost) {
+         emit()
+     }
+ 
++    internal fun isLocked(clip: Clip): Boolean = state.project.track(clip.trackId)?.locked == true
++
+     internal fun mutateClip(id: String, reducer: (Clip) -> Clip) {
++        val target = state.project.clip(id) ?: return
++        if (isLocked(target)) return
+         mutate { p -> p.copy(clips = p.clips.map { if (it.id == id) reducer(it) else it }) }
+     }
+ 
+@@ -134,7 +138,14 @@ class Engine(internal val host: EngineHost) {
+             TypoCorrector.repair(line)?.let { CommandParser.parse(it) } ?: raw
+         }
+         val verb = parsed.verb
+-        if (recordingName != null && verb in EDITABLE && macroDepth == 0) recording.add(parsed.raw)
++        if (recordingName != null && verb in EDITABLE && macroDepth == 0) {
++            // Strip hardcoded UUID clip IDs so recorded macros stay portable across clips/projects.
++            val portable = parsed.raw
++                .replace(Regex("""\bid=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"""), "")
++                .replace(Regex("""\s{2,}"""), " ")
++                .trim()
++            recording.add(portable)
++        }
+         return try {
+             dispatch(verb, parsed)
+         } catch (e: Exception) {
+diff --git a/app/src/main/java/com/jadoonstudio/x/core/EngineClips.kt b/app/src/main/java/com/jadoonstudio/x/core/EngineClips.kt
+index e3d7aab..e18df4a 100644
+--- a/app/src/main/java/com/jadoonstudio/x/core/EngineClips.kt
++++ b/app/src/main/java/com/jadoonstudio/x/core/EngineClips.kt
+@@ -30,6 +30,7 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
+         }
+         "clip.delete" -> {
+             val c = needClip(p)
++            if (isLocked(c)) return err("track '${c.trackId}' is locked")
+             mutate { it.copy(clips = it.clips.filterNot { x -> x.id == c.id }) }
+             if (state.selectedClipId == c.id) select(null)
+             return ok("Deleted ${c.name}")
+@@ -42,21 +43,24 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
+         }
+         "clip.split" -> {
+             val c = needClip(p)
++            if (isLocked(c)) return err("track '${c.trackId}' is locked")
+             val at = p.l("at", state.playheadMs)
+             if (at <= c.startMs + 40 || at >= c.endMs - 40) return err("split point must be inside the clip")
+             val local = at - c.startMs
+-            val left = c.copy(durationMs = local)
++            val (leftKfs, rightKfs) = splitKeyframes(c, local / 1000f)
++            val left = c.copy(durationMs = local, kfs = leftKfs)
+             val right = c.copy(
+                 id = java.util.UUID.randomUUID().toString(), startMs = at,
+                 durationMs = c.endMs - at,
+                 sourceOffsetMs = c.sourceOffsetMs + (local * c.speed).toLong(),
+-                kfs = emptyList()
++                kfs = rightKfs
+             )
+             mutate { it.copy(clips = it.clips.map { x -> if (x.id == c.id) left else x } + right) }
+             return ok("Split at $at")
+         }
+         "clip.trim" -> {
+             val c = needClip(p)
++            if (isLocked(c)) return err("track '${c.trackId}' is locked")
+             val s = p.l("start", c.sourceOffsetMs)
+             val e = p.l("end", c.sourceOffsetMs + (c.durationMs * c.speed).toLong())
+             if (e <= s + 40) return err("end must be after start")
+@@ -65,9 +69,11 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
+         }
+         "clip.move" -> {
+             val c = needClip(p)
++            if (isLocked(c)) return err("track '${c.trackId}' is locked")
+             val start = p.l("start", c.startMs).coerceAtLeast(0L)
+-            val track = p.str("track").ifBlank { c.trackId }
+-            mutateClip(c.id) { it.copy(startMs = start, trackId = track) }
++            val requestedTrack = p.str("track").ifBlank { c.trackId }
++            val resolvedTrack = ensureTrack(requestedTrack, c.kind)
++            mutateClip(c.id) { it.copy(startMs = start, trackId = resolvedTrack) }
+             return ok("Moved to ${start}ms")
+         }
+         "clip.resize" -> {
+@@ -236,3 +242,18 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
+     }
+ }
+ 
++
++/** Splits a clip's keyframes at [localSec], inserting interpolated boundary keyframes on both halves. */
++internal fun splitKeyframes(c: Clip, localSec: Float): Pair<List<Keyframe>, List<Keyframe>> {
++    if (c.kfs.isEmpty()) return emptyList<Keyframe>() to emptyList()
++    val atPt = interpolate(c, localSec)
++    val boundary = Keyframe(
++        timeSec = localSec, x = atPt.x, y = atPt.y,
++        scale = atPt.scale, rotation = atPt.rotation, opacity = atPt.opacity
++    )
++    val left = (c.kfs.filter { it.timeSec < localSec - 0.001f } + boundary).sortedBy { it.timeSec }
++    val right = (listOf(boundary.copy(timeSec = 0f)) +
++        c.kfs.filter { it.timeSec > localSec + 0.001f }.map { it.copy(timeSec = it.timeSec - localSec) })
++        .sortedBy { it.timeSec }
++    return left to right
++}
+diff --git a/app/src/main/java/com/jadoonstudio/x/core/EngineExtra.kt b/app/src/main/java/com/jadoonstudio/x/core/EngineExtra.kt
+index 19a1b3a..b49a0b7 100644
+--- a/app/src/main/java/com/jadoonstudio/x/core/EngineExtra.kt
++++ b/app/src/main/java/com/jadoonstudio/x/core/EngineExtra.kt
+@@ -1,7 +1,7 @@
+ package com.jadoonstudio.x.core
+ 
+ /**
+- * Additive verbs completing the 66-command registry. Kept in its own file so
++ * Additive verbs in the 99-command registry (64 EDITABLE mutating commands). Kept in its own file so
+  * the original engine implementation files stay untouched; [Engine.dispatch]
+  * consults this before clip/kf routing. Returns null for verbs it doesn't own.
+  */
+diff --git a/app/src/main/java/com/jadoonstudio/x/core/EngineExtraPro.kt b/app/src/main/java/com/jadoonstudio/x/core/EngineExtraPro.kt
+index 700a316..9c36157 100644
+--- a/app/src/main/java/com/jadoonstudio/x/core/EngineExtraPro.kt
++++ b/app/src/main/java/com/jadoonstudio/x/core/EngineExtraPro.kt
+@@ -40,13 +40,14 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
+             for (c in proj.clips) {
+                 if (c.trackId !in locked && at > c.startMs + 40 && at < c.endMs - 40) {
+                     val local = at - c.startMs
+-                    next.add(c.copy(durationMs = local))
++                    val (leftKfs, rightKfs) = splitKeyframes(c, local / 1000f)
++                    next.add(c.copy(durationMs = local, kfs = leftKfs))
+                     next.add(c.copy(
+                         id = UUID.randomUUID().toString(),
+                         startMs = at,
+                         durationMs = c.endMs - at,
+                         sourceOffsetMs = c.sourceOffsetMs + (local * c.speed).toLong(),
+-                        kfs = emptyList()
++                        kfs = rightKfs
+                     ))
+                     count++
+                 } else {
+@@ -59,14 +60,17 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
+         }
+         "clip.trim_left" -> {
+             val c = needClip(p)
++            if (isLocked(c)) return err("track '${c.trackId}' is locked")
+             val at = p.l("at", state.playheadMs)
+             if (at <= c.startMs + 40 || at >= c.endMs - 40) return err("playhead must be inside clip")
+             val cut = at - c.startMs
++            val (_, rightKfs) = splitKeyframes(c, cut / 1000f)
+             mutateClip(c.id) {
+                 it.copy(
+                     startMs = at,
+                     durationMs = it.endMs - at,
+-                    sourceOffsetMs = it.sourceOffsetMs + (cut * it.speed).toLong()
++                    sourceOffsetMs = it.sourceOffsetMs + (cut * it.speed).toLong(),
++                    kfs = rightKfs
+                 )
+             }
+             return ok("Trimmed left at ${at}ms")
+@@ -129,19 +133,29 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
+         }
+         "clip.layer_up" -> {
+             val c = needClip(p)
++            if (isLocked(c)) return err("track '${c.trackId}' is locked")
++            val isAudio = c.kind == ClipKind.AUDIO
+             val idx = proj.tracks.indexOfFirst { it.id == c.trackId }
+             if (idx <= 0) return err("already on top track")
+-            val target = proj.tracks[idx - 1].id
+-            mutateClip(c.id) { it.copy(trackId = target) }
+-            return ok("Moved to $target")
++            val target = proj.tracks[idx - 1]
++            if (target.isAudio != isAudio) {
++                return err("cannot move ${c.kind.name.lowercase()} clip to ${if (target.isAudio) "audio" else "visual"} track '${target.id}'")
++            }
++            mutateClip(c.id) { it.copy(trackId = target.id) }
++            return ok("Moved to ${target.id}")
+         }
+         "clip.layer_down" -> {
+             val c = needClip(p)
++            if (isLocked(c)) return err("track '${c.trackId}' is locked")
++            val isAudio = c.kind == ClipKind.AUDIO
+             val idx = proj.tracks.indexOfFirst { it.id == c.trackId }
+             if (idx < 0 || idx >= proj.tracks.lastIndex) return err("already on bottom track")
+-            val target = proj.tracks[idx + 1].id
+-            mutateClip(c.id) { it.copy(trackId = target) }
+-            return ok("Moved to $target")
++            val target = proj.tracks[idx + 1]
++            if (target.isAudio != isAudio) {
++                return err("cannot move ${c.kind.name.lowercase()} clip to ${if (target.isAudio) "audio" else "visual"} track '${target.id}'")
++            }
++            mutateClip(c.id) { it.copy(trackId = target.id) }
++            return ok("Moved to ${target.id}")
+         }
+ 
+         // Blend, Mask, VFX, FX, Chroma Key, Transition, Anim
+@@ -272,24 +286,33 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
+         }
+         "audio.duck" -> {
+             val level = p.f("level", 0.35f).coerceIn(0.05f, 1f)
++            val rampMs = p.l("ramp", 250L).coerceIn(50L, 1500L)
+             var count = 0
+             mutate { pr ->
+                 pr.copy(clips = pr.clips.map { c ->
+-                    if (c.kind == ClipKind.AUDIO && c.sfxPreset.isBlank()) { count++; c.copy(volume = level) } else c
++                    if (c.kind == ClipKind.AUDIO && c.sfxPreset.isBlank()) {
++                        count++
++                        c.copy(
++                            volume = level,
++                            fadeInMs = maxOf(c.fadeInMs, rampMs.coerceAtMost(c.durationMs / 2)),
++                            fadeOutMs = maxOf(c.fadeOutMs, rampMs.coerceAtMost(c.durationMs / 2))
++                        )
++                    } else c
+                 })
+             }
+-            return ok("Ducked $count audio clip(s) to ${(level * 100).toInt()}%")
++            return ok("Ducked $count audio clip(s) to ${(level * 100).toInt()}% with ${rampMs}ms ramp")
+         }
+         "audio.normalize" -> {
+             val target = p.f("target", -14f).coerceIn(-30f, -1f)
+-            val gain = (1f + ((-14f - target) * -0.04f)).coerceIn(0.5f, 1.8f)
++            // Exact dB-to-linear ratio relative to -14 LUFS reference (full PCM LUFS scan tracked in ROADMAP.md).
++            val gain = Math.pow(10.0, ((target - (-14f)) / 20f).toDouble()).toFloat().coerceIn(0.25f, 2f)
+             val c = resolveClip(p)
+             if (c != null) {
+                 mutateClip(c.id) { it.copy(volume = gain) }
+-                return ok("Normalized ${c.name} to ${target.toInt()} LUFS")
++                return ok("Normalized ${c.name} to ${target.toInt()} LUFS (gain ${"%.2f".format(gain)}x)")
+             }
+             mutate { pr -> pr.copy(clips = pr.clips.map { if (it.kind == ClipKind.AUDIO || it.kind == ClipKind.VIDEO) it.copy(volume = gain) else it }) }
+-            return ok("Normalized audio tracks to ${target.toInt()} LUFS")
++            return ok("Normalized audio tracks to ${target.toInt()} LUFS (gain ${"%.2f".format(gain)}x)")
+         }
+         "sfx.add" -> {
+             val q = p.str("preset", p.positional.ifBlank { "whoosh-tight" })
+diff --git a/app/src/main/java/com/jadoonstudio/x/core/TypoCorrector.kt b/app/src/main/java/com/jadoonstudio/x/core/TypoCorrector.kt
+index d95da1e..bc8be6d 100644
+--- a/app/src/main/java/com/jadoonstudio/x/core/TypoCorrector.kt
++++ b/app/src/main/java/com/jadoonstudio/x/core/TypoCorrector.kt
+@@ -150,7 +150,7 @@ object TypoCorrector {
+ 
+     private fun fixArgTypos(rest: String): String {
+         if (rest.isBlank() || !rest.contains("=")) return rest
+-        val regex = Regex("""\b([a-zA-Z]+)=(""")
++        val regex = Regex("""\b([a-zA-Z]+)=""")
+         return regex.replace(rest) { m ->
+             val key = m.groupValues[1].lowercase()
+             "${ARG_TYPOS[key] ?: m.groupValues[1]}="
+diff --git a/app/src/main/java/com/jadoonstudio/x/data/SettingsStore.kt b/app/src/main/java/com/jadoonstudio/x/data/SettingsStore.kt
+index 7ce956a..e3ea466 100644
+--- a/app/src/main/java/com/jadoonstudio/x/data/SettingsStore.kt
++++ b/app/src/main/java/com/jadoonstudio/x/data/SettingsStore.kt
+@@ -67,6 +67,11 @@ class SettingsStore(context: Context) {
+         get() = prefs.getInt("exportFps", 30)
+         set(v) { prefs.edit().putInt("exportFps", v).apply() }
+ 
++    /** Explicit opt-in required before jadoonx://run deep links can execute commands. */
++    var externalControlEnabled: Boolean
++        get() = prefs.getBoolean("externalControlEnabled", false)
++        set(v) { prefs.edit().putBoolean("externalControlEnabled", v).apply() }
++
+     var rememberKey: Boolean
+         get() = prefs.getBoolean("rememberKey", false)
+         set(v) {
+diff --git a/app/src/main/java/com/jadoonstudio/x/media/ClipAudioProcessor.kt b/app/src/main/java/com/jadoonstudio/x/media/ClipAudioProcessor.kt
+index 2156b98..d5fa718 100644
+--- a/app/src/main/java/com/jadoonstudio/x/media/ClipAudioProcessor.kt
++++ b/app/src/main/java/com/jadoonstudio/x/media/ClipAudioProcessor.kt
+@@ -56,9 +56,7 @@ class ClipAudioProcessor(
+             fadeOutMs <= 0L &&
+             eqLowDb == 0f &&
+             eqMidDb == 0f &&
+-            eqHighDb == 0f &&
+-            (audioPreset.isBlank() || audioPreset == "flat") &&
+-            (isolateMode.isBlank() || isolateMode == "flat")
++            eqHighDb == 0f
+ 
+     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+         if (isNoOp() || inputAudioFormat.encoding != C.ENCODING_PCM_16BIT || inputAudioFormat.channelCount < 1) {
+@@ -70,23 +68,10 @@ class ClipAudioProcessor(
+         fadeInFrames = (fadeInMs.coerceAtLeast(0L) * sampleRate) / 1000L
+         fadeOutFrames = (fadeOutMs.coerceAtLeast(0L) * sampleRate) / 1000L
+ 
+-        var low = eqLowDb
+-        var mid = eqMidDb
+-        var high = eqHighDb
+-        when (audioPreset.lowercase()) {
+-            "podcast", "voice" -> { low -= 3f; mid += 3f; high += 2f }
+-            "bass", "punch" -> { low += 6f; mid -= 1f }
+-            "bright", "crisp" -> { high += 5f; mid += 1f }
+-            "warm" -> { low += 3f; mid += 1f; high -= 2f }
+-            "radio" -> { low -= 9f; mid += 5f; high -= 6f }
+-        }
+-        when (isolateMode.lowercase()) {
+-            "voice" -> { low -= 6f; mid += 3f; high -= 2f }
+-            "music" -> { mid -= 3f; low += 2f; high += 2f }
+-        }
+-        lowGain = dbToLin(low)
+-        midGain = dbToLin(mid)
+-        highGain = dbToLin(high)
++        // Single source of truth: EngineExtraPro bakes preset/isolate offsets into clip.eqLow/Mid/High.
++        lowGain = dbToLin(eqLowDb)
++        midGain = dbToLin(eqMidDb)
++        highGain = dbToLin(eqHighDb)
+ 
+         // Constant-power pan curve (-100 = left, 0 = center, +100 = right)
+         val p = (pan.coerceIn(-100f, 100f) + 100f) / 200f // 0..1
+@@ -108,6 +93,8 @@ class ClipAudioProcessor(
+         val out = replaceOutputBuffer(remaining)
+         val frameBytes = channels * 2
+         val hasEq = lowGain != 1f || midGain != 1f || highGain != 1f
++        val lpAlpha = (2.0 * PI * 280.0 / sampleRate).toFloat().coerceIn(0.01f, 0.4f)
++        val hpAlpha = (1.0 / (1.0 + 2.0 * PI * 3200.0 / sampleRate)).toFloat().coerceIn(0.5f, 0.99f)
+ 
+         while (inputBuffer.remaining() >= frameBytes) {
+             var env = gain
+@@ -125,9 +112,9 @@ class ClipAudioProcessor(
+                 var sample = inputBuffer.short.toFloat()
+                 if (hasEq) {
+                     // Simple 3-band split: lpState ~ 300Hz, hp ~ 3kHz
+-                    val lp = lpState[ch] + 0.045f * (sample - lpState[ch])
++                    val lp = lpState[ch] + lpAlpha * (sample - lpState[ch])
+                     lpState[ch] = lp
+-                    val hp = 0.72f * (hpPrevOut[ch] + sample - hpPrevIn[ch])
++                    val hp = hpAlpha * (hpPrevOut[ch] + sample - hpPrevIn[ch])
+                     hpPrevIn[ch] = sample
+                     hpPrevOut[ch] = hp
+                     val mid = sample - lp - hp
+diff --git a/app/src/main/java/com/jadoonstudio/x/media/ExportManager.kt b/app/src/main/java/com/jadoonstudio/x/media/ExportManager.kt
+index 56dba0d..fea0164 100644
+--- a/app/src/main/java/com/jadoonstudio/x/media/ExportManager.kt
++++ b/app/src/main/java/com/jadoonstudio/x/media/ExportManager.kt
+@@ -83,17 +83,24 @@ class ExportManager(
+                         override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                             scope.launch {
+                                 progressJob?.cancel()
+-                                val safeName = project.name.replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "export" }
+-                                val saved = withContext(Dispatchers.IO) {
+-                                    MediaSaver.saveVideo(context, file, "JadoonX_$safeName.mp4")
++                                try {
++                                    val safeName = project.name.replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "export" }
++                                    val saved = withContext(Dispatchers.IO) {
++                                        MediaSaver.saveVideo(context, file, "JadoonX_$safeName.mp4")
++                                    }
++                                    state.value = State.Done(saved.uri.toString(), saved.displayPath)
++                                    onNote("Exported ✓ ${saved.displayPath}")
++                                } finally {
++                                    file.delete()
++                                    if (outFile == file) outFile = null
+                                 }
+-                                state.value = State.Done(saved.uri.toString(), saved.displayPath)
+-                                onNote("Exported ✓ ${saved.displayPath}")
+                             }
+                         }
+ 
+                         override fun onError(composition: Composition, exportResult: ExportResult, e: ExportException) {
+                             progressJob?.cancel()
++                            file.delete()
++                            if (outFile == file) outFile = null
+                             state.value = State.Error(e.message ?: "export failed (${e.errorCode})")
+                             onNote("Export failed: ${e.message?.take(160)}")
+                         }
+@@ -122,57 +129,96 @@ class ExportManager(
+         transformer?.cancel()
+         progressJob?.cancel()
+         outFile?.delete()
++        outFile = null
+         transformer = null
+         state.value = State.Cancelled
+         onNote("Export cancelled")
+     }
+ 
++    /** Partitions clips into non-overlapping lanes so overlapping clips never desync the timeline. */
++    private fun partitionLanes(clips: List<Clip>): List<List<Clip>> {
++        val sorted = clips.sortedWith(compareBy({ it.startMs }, { it.endMs }))
++        val lanes = mutableListOf<MutableList<Clip>>()
++        val laneEnds = mutableListOf<Long>()
++        for (clip in sorted) {
++            val idx = laneEnds.indexOfFirst { it <= clip.startMs }
++            if (idx >= 0) {
++                lanes[idx].add(clip)
++                laneEnds[idx] = clip.endMs
++            } else {
++                lanes.add(mutableListOf(clip))
++                laneEnds.add(clip.endMs)
++            }
++        }
++        return lanes
++    }
++
++    private fun even(v: Int): Int = (v.coerceAtLeast(2)).let { if (it % 2 == 0) it else it + 1 }
++
+     private fun buildComposition(project: Project, height: Int, fps: Int): Composition {
+         val visible = project.tracks.filter { it.visible }.map { it.id }.toSet()
+         val vids = project.videoSequence().filter { it.trackId in visible }
+-        val firstSize = vids.firstOrNull()?.uri?.let { MediaProbe.videoSize(context, it) }
+-        val srcW = firstSize?.first ?: 1280
+-        val srcH = firstSize?.second ?: (1280f * project.ratioH / project.ratioW).toInt().coerceAtLeast(2)
++        val ratioW = project.ratioW.coerceAtLeast(1)
++        val ratioH = project.ratioH.coerceAtLeast(1)
++        val outH = even(height.coerceIn(240, 2160))
++        val outW = even((outH.toFloat() * ratioW / ratioH).toInt())
+         val bgHex = project.bgHex.ifBlank { "#090412" }
+ 
+-        val videoSeq = EditedMediaItemSequence.Builder()
++        val sequences = mutableListOf<EditedMediaItemSequence>()
+         if (vids.isEmpty()) {
+             val dur = if (project.durationMs > 0) project.durationMs else 4000L
+-            videoSeq.addItem(imageItem(SolidBase.file(context, srcW, srcH, bgHex), dur))
++            val videoSeq = EditedMediaItemSequence.Builder()
++            videoSeq.addItem(imageItem(SolidBase.file(context, outW, outH, bgHex), dur))
++            sequences.add(videoSeq.build())
+         } else {
+-            var cursor = 0L
+-            for (v in vids) {
+-                if (v.startMs > cursor) {
+-                    videoSeq.addItem(imageItem(SolidBase.file(context, srcW, srcH, bgHex), v.startMs - cursor))
++            val videoLanes = partitionLanes(vids)
++            videoLanes.forEachIndexed { laneIdx, laneClips ->
++                val videoSeq = EditedMediaItemSequence.Builder()
++                var cursor = 0L
++                for (v in laneClips) {
++                    if (v.startMs > cursor) {
++                        if (laneIdx == 0) {
++                            videoSeq.addItem(imageItem(SolidBase.file(context, outW, outH, bgHex), v.startMs - cursor))
++                        } else {
++                            videoSeq.addGap((v.startMs - cursor) * 1000L)
++                        }
++                    }
++                    val item = if (laneIdx == 0) videoItem(v) else {
++                        // Secondary lane carries only non-desyncing audio; video stays single-composited in lane 0
++                        val resolved = v.uri?.let { MediaProbe.uri(it) } ?: continue
++                        audioItem(v, resolved)
++                    }
++                    videoSeq.addItem(item)
++                    cursor = v.endMs
+                 }
+-                videoSeq.addItem(videoItem(v))
+-                cursor = v.endMs
++                sequences.add(videoSeq.build())
+             }
+         }
+ 
+-        val sequences = mutableListOf(videoSeq.build())
+         project.tracks.filter { it.isAudio && it.visible }.forEach { track ->
+             val clips = project.clipsOn(track.id)
+                 .filter { it.kind == ClipKind.AUDIO && (!it.uri.isNullOrBlank() || it.sfxPreset.isNotBlank()) }
+             if (clips.isEmpty()) return@forEach
+-            val seq = EditedMediaItemSequence.Builder()
+-            var cursor = 0L
+-            for (c in clips) {
+-                val resolved = resolveAudioUri(c) ?: continue
+-                if (c.startMs > cursor) seq.addGap((c.startMs - cursor) * 1000L)
+-                seq.addItem(audioItem(c, resolved))
+-                cursor = c.endMs
++            partitionLanes(clips).forEach { laneClips ->
++                val seq = EditedMediaItemSequence.Builder()
++                var cursor = 0L
++                for (c in laneClips) {
++                    val resolved = resolveAudioUri(c) ?: continue
++                    if (c.startMs > cursor) seq.addGap((c.startMs - cursor) * 1000L)
++                    seq.addItem(audioItem(c, resolved))
++                    cursor = c.endMs
++                }
++                sequences.add(seq.build())
+             }
+-            sequences.add(seq.build())
+         }
+ 
+-        val overlays = EffectsFactory.overlayEffects(context, project, srcW, srcH)
++        val overlays = EffectsFactory.overlayEffects(context, project, outW, outH)
+         val compEffects = mutableListOf<Effect>()
+         compEffects.addAll(overlays)
+         if (fps in listOf(24, 30, 60)) {
+             compEffects.add(FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat()))
+         }
+-        compEffects.add(Presentation.createForHeight(height.coerceIn(240, 2160)))
++        compEffects.add(Presentation.createForWidthAndHeight(outW, outH, Presentation.LAYOUT_SCALE_TO_FIT))
+         return Composition.Builder(sequences)
+             .setEffects(Effects(emptyList(), compEffects))
+             .build()
+diff --git a/app/src/main/java/com/jadoonstudio/x/media/OverlayBitmaps.kt b/app/src/main/java/com/jadoonstudio/x/media/OverlayBitmaps.kt
+index d19db19..eedb99b 100644
+--- a/app/src/main/java/com/jadoonstudio/x/media/OverlayBitmaps.kt
++++ b/app/src/main/java/com/jadoonstudio/x/media/OverlayBitmaps.kt
+@@ -227,6 +227,9 @@ object OverlayBitmaps {
+                 lineTo(r.left, cy)
+                 close()
+             }
++            "pentagon" -> addPolygonPath(this, cx, cy, min(hw, hh), 5)
++            "hexagon" -> addPolygonPath(this, cx, cy, min(hw, hh), 6)
++            "octagon" -> addPolygonPath(this, cx, cy, min(hw, hh), 8)
+             "star" -> {
+                 val outer = min(hw, hh)
+                 val inner = outer * 0.45f
+@@ -239,11 +242,70 @@ object OverlayBitmaps {
+                 }
+                 close()
+             }
++            "heart" -> {
++                val s = min(hw, hh)
++                moveTo(cx, cy + s * 0.85f)
++                cubicTo(cx - s * 1.15f, cy + s * 0.15f, cx - s * 0.95f, cy - s * 0.85f, cx, cy - s * 0.25f)
++                cubicTo(cx + s * 0.95f, cy - s * 0.85f, cx + s * 1.15f, cy + s * 0.15f, cx, cy + s * 0.85f)
++                close()
++            }
++            "arrow" -> {
++                moveTo(r.left, cy - hh * 0.35f)
++                lineTo(cx + hw * 0.2f, cy - hh * 0.35f)
++                lineTo(cx + hw * 0.2f, r.top)
++                lineTo(r.right, cy)
++                lineTo(cx + hw * 0.2f, r.bottom)
++                lineTo(cx + hw * 0.2f, cy + hh * 0.35f)
++                lineTo(r.left, cy + hh * 0.35f)
++                close()
++            }
++            "badge" -> {
++                val pts = 16
++                val outer = min(hw, hh)
++                val inner = outer * 0.82f
++                for (i in 0 until pts) {
++                    val rad = -PI / 2.0 + i * 2.0 * PI / pts
++                    val dist = if (i % 2 == 0) outer else inner
++                    val px = (cx + cos(rad) * dist).toFloat()
++                    val py = (cy + sin(rad) * dist).toFloat()
++                    if (i == 0) moveTo(px, py) else lineTo(px, py)
++                }
++                close()
++            }
++            "frame" -> {
++                fillType = Path.FillType.EVEN_ODD
++                addRoundRect(r, radius, radius, Path.Direction.CW)
++                val t = min(hw, hh) * 0.22f
++                addRoundRect(RectF(r.left + t, r.top + t, r.right - t, r.bottom - t), (radius - t).coerceAtLeast(0f), (radius - t).coerceAtLeast(0f), Path.Direction.CCW)
++            }
++            "cross" -> {
++                val a = min(hw, hh) * 0.34f
++                moveTo(cx - a, r.top); lineTo(cx + a, r.top)
++                lineTo(cx + a, cy - a); lineTo(r.right, cy - a)
++                lineTo(r.right, cy + a); lineTo(cx + a, cy + a)
++                lineTo(cx + a, r.bottom); lineTo(cx - a, r.bottom)
++                lineTo(cx - a, cy + a); lineTo(r.left, cy + a)
++                lineTo(r.left, cy - a); lineTo(cx - a, cy - a)
++                close()
++            }
++            "rect" -> addRect(r, Path.Direction.CW)
++            "roundrect" -> addRoundRect(r, radius, radius, Path.Direction.CW)
+             "line" -> addRect(RectF(r.left, cy - max(2f, hh * 0.12f), r.right, cy + max(2f, hh * 0.12f)), Path.Direction.CW)
+             else -> addRoundRect(r, radius, radius, Path.Direction.CW)
+         }
+     }
+ 
++
++    private fun addPolygonPath(path: Path, cx: Float, cy: Float, radius: Float, sides: Int) {
++        for (i in 0 until sides) {
++            val rad = -PI / 2.0 + i * 2.0 * PI / sides
++            val px = (cx + cos(rad) * radius).toFloat()
++            val py = (cy + sin(rad) * radius).toFloat()
++            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
++        }
++        path.close()
++    }
++
+     private fun applyMask(src: Bitmap, mask: String, featherPx: Float, cornerPx: Float): Bitmap {
+         val m = mask.lowercase().trim()
+         if (m.isBlank() || m == "none") return src
+diff --git a/app/src/main/java/com/jadoonstudio/x/media/PreviewController.kt b/app/src/main/java/com/jadoonstudio/x/media/PreviewController.kt
+index a8c7070..4909d04 100644
+--- a/app/src/main/java/com/jadoonstudio/x/media/PreviewController.kt
++++ b/app/src/main/java/com/jadoonstudio/x/media/PreviewController.kt
+@@ -165,10 +165,24 @@ class PreviewController(
+         videoPlayer.playWhenReady = state.playing
+     }
+ 
++    private val sfxUriCache = java.util.concurrent.ConcurrentHashMap<String, Uri>()
++    private val sfxPending = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
++
+     private fun resolveAudioUri(clip: Clip): Uri? {
+         if (!clip.uri.isNullOrBlank()) return MediaProbe.uri(clip.uri)
+-        if (clip.sfxPreset.isNotBlank()) {
+-            return runCatching { Uri.fromFile(SfxSynth.render(context, clip.sfxPreset)) }.getOrNull()
++        val preset = clip.sfxPreset
++        if (preset.isNotBlank()) {
++            sfxUriCache[preset]?.let { return it }
++            if (sfxPending.add(preset)) {
++                scope.launch(Dispatchers.IO) {
++                    val uri = runCatching { Uri.fromFile(SfxSynth.render(context, preset)) }.getOrNull()
++                    if (uri != null) sfxUriCache[preset] = uri
++                    sfxPending.remove(preset)
++                    if (uri != null) {
++                        scope.launch(Dispatchers.Main.immediate) { refresh() }
++                    }
++                }
++            }
+         }
+         return null
+     }
+@@ -288,29 +302,14 @@ private class LiveAudioDspProcessor : BaseAudioProcessor() {
+     private fun dbToLin(db: Float): Float = 10f.pow(db.coerceIn(-18f, 18f) / 20f)
+ 
+     fun updateFrom(c: Clip) {
+-        val noOp = c.pan == 0f && c.eqLow == 0f && c.eqMid == 0f && c.eqHigh == 0f &&
+-            (c.audioPreset.isBlank() || c.audioPreset == "flat") &&
+-            (c.isolateMode.isBlank() || c.isolateMode == "flat")
++        val noOp = c.pan == 0f && c.eqLow == 0f && c.eqMid == 0f && c.eqHigh == 0f
+         bypass = noOp
+         if (noOp) return
+ 
+-        var low = c.eqLow
+-        var mid = c.eqMid
+-        var high = c.eqHigh
+-        when (c.audioPreset.lowercase()) {
+-            "podcast", "voice" -> { low -= 3f; mid += 3f; high += 2f }
+-            "bass", "punch" -> { low += 6f; mid -= 1f }
+-            "bright", "crisp" -> { high += 5f; mid += 1f }
+-            "warm" -> { low += 3f; mid += 1f; high -= 2f }
+-            "radio" -> { low -= 9f; mid += 5f; high -= 6f }
+-        }
+-        when (c.isolateMode.lowercase()) {
+-            "voice" -> { low -= 6f; mid += 3f; high -= 2f }
+-            "music" -> { mid -= 3f; low += 2f; high += 2f }
+-        }
+-        lowGain = dbToLin(low)
+-        midGain = dbToLin(mid)
+-        highGain = dbToLin(high)
++        // Single source of truth: EngineExtraPro bakes preset/isolate offsets into clip.eqLow/Mid/High.
++        lowGain = dbToLin(c.eqLow)
++        midGain = dbToLin(c.eqMid)
++        highGain = dbToLin(c.eqHigh)
+ 
+         val p = (c.pan.coerceIn(-100f, 100f) + 100f) / 200f
+         val angle = p * (PI / 2.0)
+diff --git a/app/src/main/java/com/jadoonstudio/x/ui/CommandBlocksView.kt b/app/src/main/java/com/jadoonstudio/x/ui/CommandBlocksView.kt
+index bcab676..a9197c9 100644
+--- a/app/src/main/java/com/jadoonstudio/x/ui/CommandBlocksView.kt
++++ b/app/src/main/java/com/jadoonstudio/x/ui/CommandBlocksView.kt
+@@ -48,7 +48,8 @@ data class CommandBlock(
+     val command: String,
+     val output: String,
+     val status: CommandBlockStatus = CommandBlockStatus.APPLIED,
+-    val sourceLabel: String = "Jadoon AI"
++    val sourceLabel: String = "Jadoon AI",
++    val diffSummary: String = ""
+ )
+ 
+ @Composable
+@@ -173,6 +174,24 @@ private fun CommandBlockCard(
+             }
+         }
+ 
++        if (block.status == CommandBlockStatus.PENDING_APPROVAL && block.diffSummary.isNotBlank()) {
++            Box(
++                modifier = Modifier
++                    .fillMaxWidth()
++                    .clip(RoundedCornerShape(9.dp))
++                    .background(XOrange.copy(alpha = 0.12f))
++                    .border(1.dp, XOrange.copy(alpha = 0.35f), RoundedCornerShape(9.dp))
++                    .padding(horizontal = 9.dp, vertical = 6.dp)
++            ) {
++                Text(
++                    text = "Timeline impact: ${block.diffSummary}",
++                    color = XOrange,
++                    fontSize = 11.sp,
++                    fontWeight = FontWeight.Medium
++                )
++            }
++        }
++
+         if (block.output.isNotBlank()) {
+             Box(
+                 modifier = Modifier
+diff --git a/app/src/main/java/com/jadoonstudio/x/ui/CommandPalette.kt b/app/src/main/java/com/jadoonstudio/x/ui/CommandPalette.kt
+index 127e9a2..ccce550 100644
+--- a/app/src/main/java/com/jadoonstudio/x/ui/CommandPalette.kt
++++ b/app/src/main/java/com/jadoonstudio/x/ui/CommandPalette.kt
+@@ -3,6 +3,7 @@ package com.jadoonstudio.x.ui
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.Spacer
+@@ -23,8 +24,10 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateListOf
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.setValue
+@@ -38,35 +41,85 @@ import androidx.compose.ui.input.key.KeyEventType
+ import androidx.compose.ui.input.key.key
+ import androidx.compose.ui.input.key.onPreviewKeyEvent
+ import androidx.compose.ui.input.key.type
++import androidx.compose.ui.text.font.FontFamily
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import com.jadoonstudio.x.StudioViewModel
++import com.jadoonstudio.x.core.Catalogs
+ import com.jadoonstudio.x.core.CommandParser
+ import com.jadoonstudio.x.core.CommandRegistry
++import com.jadoonstudio.x.core.Luts
+ 
+ /**
+  * Ctrl+K palette: search every registry command, see args + examples, run them,
+- * or flip to natural-language mode. Full keyboard navigation (arrows/Enter).
++ * or flip to natural-language mode. Full keyboard navigation (arrows/Enter/Tab),
++ * persistent inline stdout/stderr output line, and command history.
+  */
+ @Composable
+ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
+     var query by remember { mutableStateOf("") }
+     var nlMode by remember { mutableStateOf(false) }
+     var selected by remember { mutableIntStateOf(0) }
++    var outputLine by remember { mutableStateOf("") }
++    var outputOk by remember { mutableStateOf(true) }
++    val history = remember { mutableStateListOf<String>() }
++    var historyIdx by remember { mutableIntStateOf(-1) }
++    val state by vm.editorState.collectAsState()
+     val focus = remember { FocusRequester() }
+     val results = remember(query) { CommandRegistry.search(query).take(40) }
+     LaunchedEffect(Unit) { focus.requestFocus() }
+     LaunchedEffect(query) { selected = 0 }
+ 
+-    fun runLine(line: String) {
+-        val parsed = CommandParser.parse(line)
++    fun autocomplete(current: String): String {
++        val trimmed = current.trimStart()
++        if (trimmed.isEmpty()) return results.firstOrNull()?.id ?: current
++        val parts = trimmed.split(Regex("\\s+"))
++        if (parts.size == 1 && !trimmed.contains("=")) {
++            val match = CommandRegistry.specs.firstOrNull { it.id.startsWith(parts[0], ignoreCase = true) }
++            return match?.id ?: current
++        }
++        val last = parts.last()
++        val prefix = trimmed.dropLast(last.length)
++        if (last.contains("=")) {
++            val key = last.substringBefore("=").lowercase()
++            val valPrefix = last.substringAfter("=")
++            val candidates = when (key) {
++                "lut" -> Luts.all.map { it.id }
++                "preset" -> Catalogs.SFX_PRESETS.map { it.id } + Catalogs.AUDIO_PRESETS.map { it.id } + Catalogs.FX_PRESETS.map { it.id }
++                "name", "id" -> state.project.clips.map { it.name }
++                "ratio" -> Catalogs.RATIOS.map { it.id }
++                "shape" -> Catalogs.SHAPES
++                "mask" -> Catalogs.MASKS
++                "blend", "mode" -> Catalogs.BLENDS + listOf("voice", "music", "flat")
++                "anim" -> Catalogs.ANIMS
++                else -> emptyList()
++            }
++            val hit = candidates.firstOrNull { it.startsWith(valPrefix, ignoreCase = true) }
++            if (hit != null) return "$prefix$key=$hit"
++        }
++        return current
++    }
++
++    fun runLine(line: String, closeOnSuccess: Boolean = true) {
++        val trimmed = line.trim()
++        if (trimmed.isEmpty()) return
++        history.remove(trimmed)
++        history.add(0, trimmed)
++        if (history.size > 40) history.removeAt(history.lastIndex)
++        historyIdx = -1
++
++        val parsed = CommandParser.parse(trimmed)
+         if (parsed != null && CommandRegistry.isValid(parsed.verb)) {
+-            vm.execute(line)
+-            onDismiss()
+-        } else if (line.isNotBlank()) {
+-            vm.naturalLanguage(line)
+-            onDismiss()
++            val r = vm.execute(trimmed)
++            outputOk = r.ok
++            outputLine = (if (r.ok) "✓ " else "✗ ") + r.message.ifBlank { parsed.verb }
++            if (r.ok && closeOnSuccess) onDismiss()
++        } else {
++            vm.naturalLanguage(trimmed)
++            outputOk = true
++            outputLine = "→ Sent to natural language engine: $trimmed"
++            if (closeOnSuccess) onDismiss()
+         }
+     }
+ 
+@@ -76,11 +129,40 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
+                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                 when (e.key) {
+                     Key.Escape -> { onDismiss(); true }
+-                    Key.DirectionDown -> { selected = (selected + 1).coerceAtMost((results.size - 1).coerceAtLeast(0)); true }
+-                    Key.DirectionUp -> { selected = (selected - 1).coerceAtLeast(0); true }
++                    Key.Tab -> {
++                        query = autocomplete(query)
++                        true
++                    }
++                    Key.DirectionDown -> {
++                        if (historyIdx >= 0) {
++                            historyIdx--
++                            query = if (historyIdx >= 0) history[historyIdx] else ""
++                        } else {
++                            selected = (selected + 1).coerceAtMost((results.size - 1).coerceAtLeast(0))
++                        }
++                        true
++                    }
++                    Key.DirectionUp -> {
++                        if (query.isEmpty() && history.isNotEmpty() || historyIdx >= 0) {
++                            historyIdx = (historyIdx + 1).coerceAtMost(history.lastIndex)
++                            query = history[historyIdx]
++                        } else {
++                            selected = (selected - 1).coerceAtLeast(0)
++                        }
++                        true
++                    }
+                     Key.Enter, Key.NumPadEnter -> {
+-                        if (nlMode) runLine(query)
+-                        else results.getOrNull(selected)?.let { runLine(it.example.ifBlank { it.id }) }
++                        if (nlMode) {
++                            runLine(query)
++                        } else {
++                            val parsed = CommandParser.parse(query)
++                            if (parsed != null && CommandRegistry.isValid(parsed.verb)) {
++                                runLine(query)
++                            } else {
++                                results.getOrNull(selected)?.let { runLine(it.example.ifBlank { it.id }) }
++                                    ?: runLine(query, closeOnSuccess = false)
++                            }
++                        }
+                         true
+                     }
+                     else -> false
+@@ -98,18 +180,37 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
+         Spacer(Modifier.height(12.dp))
+         OutlinedTextField(
+             value = query,
+-            onValueChange = { query = it },
++            onValueChange = {
++                query = it
++                if (historyIdx != -1) historyIdx = -1
++            },
+             modifier = Modifier.fillMaxWidth().focusRequester(focus),
+             placeholder = {
+                 Text(
+                     if (nlMode) "e.g. make it cinematic, split at 5 seconds, add captions…"
+-                    else "Search ${CommandRegistry.specs.size} commands… (type a full command to run it directly)",
++                    else "Search ${CommandRegistry.specs.size} commands… (Tab=complete, ↑/↓=history, Enter=run)",
+                     color = XMuted, fontSize = 13.sp
+                 )
+             },
+             singleLine = true,
+             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XCyan, unfocusedBorderColor = XLine)
+         )
++        if (outputLine.isNotBlank()) {
++            Spacer(Modifier.height(6.dp))
++            Box(
++                Modifier.fillMaxWidth()
++                    .clip(RoundedCornerShape(8.dp))
++                    .background(if (outputOk) XGreen.copy(alpha = 0.14f) else XRed.copy(alpha = 0.16f))
++                    .padding(horizontal = 10.dp, vertical = 6.dp)
++            ) {
++                Text(
++                    outputLine,
++                    color = if (outputOk) XGreen else XRed,
++                    fontSize = 11.sp,
++                    fontFamily = FontFamily.Monospace
++                )
++            }
++        }
+         Spacer(Modifier.height(8.dp))
+         if (nlMode) {
+             Button(
+diff --git a/app/src/main/java/com/jadoonstudio/x/ui/StageView.kt b/app/src/main/java/com/jadoonstudio/x/ui/StageView.kt
+index 928349a..5933ffc 100644
+--- a/app/src/main/java/com/jadoonstudio/x/ui/StageView.kt
++++ b/app/src/main/java/com/jadoonstudio/x/ui/StageView.kt
+@@ -3,7 +3,17 @@ package com.jadoonstudio.x.ui
+ import android.graphics.BitmapFactory
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+-import androidx.compose.foundation.gestures.detectTransformGestures
++import androidx.compose.foundation.gestures.awaitEachGesture
++import androidx.compose.foundation.gestures.awaitFirstDown
++import androidx.compose.foundation.gestures.calculatePan
++import androidx.compose.foundation.gestures.calculateRotation
++import androidx.compose.foundation.gestures.calculateZoom
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.text.Shadow
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.FontFamily
++import androidx.compose.ui.text.style.TextAlign
++import kotlin.math.abs
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.aspectRatio
+ import androidx.compose.foundation.layout.fillMaxSize
+@@ -64,7 +74,6 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
+             .aspectRatio(project.ratioW.toFloat() / project.ratioH)
+             .clip(RoundedCornerShape(12.dp))
+             .background(Color.Black)
+-            .clickable { vm.execute("toggle") }
+     ) {
+         AndroidView(
+             factory = { ctx ->
+@@ -83,22 +92,48 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
+                 .fillMaxSize()
+                 .onSizeChanged { stageSize = it }
+                 .pointerInput(selectedClip?.id, stageSize) {
+-                    val target = selectedClip ?: return@pointerInput
+-                    var curScale = target.scale
+-                    var curX = target.offsetX
+-                    var curY = target.offsetY
+-                    var curRot = target.rotation
+-                    detectTransformGestures { _, pan, zoom, rotation ->
+-                        if (stageSize.width <= 0 || stageSize.height <= 0) return@detectTransformGestures
+-                        if (zoom == 1f && rotation == 0f && pan.x == 0f && pan.y == 0f) return@detectTransformGestures
+-                        curScale = (curScale * zoom).coerceIn(0.05f, 4f)
+-                        curX = (curX + pan.x / stageSize.width.toFloat()).coerceIn(-0.5f, 0.5f)
+-                        curY = (curY + pan.y / stageSize.height.toFloat()).coerceIn(-0.5f, 0.5f)
+-                        curRot = ((curRot + rotation + 180f) % 360f) - 180f
+-                        vm.execute(
+-                            "clip.transform id=${target.id} scale=${"%.3f".format(curScale)} " +
+-                                "x=${"%.3f".format(curX)} y=${"%.3f".format(curY)} rot=${"%.1f".format(curRot)}"
+-                        )
++                    awaitEachGesture {
++                        awaitFirstDown(requireUnconsumed = false)
++                        val target = selectedClip
++                        var curScale = target?.scale ?: 1f
++                        var curX = target?.offsetX ?: 0f
++                        var curY = target?.offsetY ?: 0f
++                        var curRot = target?.rotation ?: 0f
++                        var transformed = false
++                        var batchOpen = false
++                        try {
++                            do {
++                                val event = awaitPointerEvent()
++                                val pressed = event.changes.any { it.pressed }
++                                if (target != null && stageSize.width > 0 && stageSize.height > 0) {
++                                    val zoom = event.calculateZoom()
++                                    val pan = event.calculatePan()
++                                    val rotation = event.calculateRotation()
++                                    val isTransform = zoom != 1f || rotation != 0f || abs(pan.x) > 1.5f || abs(pan.y) > 1.5f
++                                    if (isTransform && (transformed || event.changes.size > 1 || abs(pan.x) > 4f || abs(pan.y) > 4f)) {
++                                        if (!batchOpen) {
++                                            vm.engine.beginBatch()
++                                            batchOpen = true
++                                        }
++                                        transformed = true
++                                        curScale = (curScale * zoom).coerceIn(0.05f, 4f)
++                                        curX = (curX + pan.x / stageSize.width.toFloat()).coerceIn(-0.5f, 0.5f)
++                                        curY = (curY + pan.y / stageSize.height.toFloat()).coerceIn(-0.5f, 0.5f)
++                                        curRot = ((curRot + rotation + 180f) % 360f) - 180f
++                                        vm.execute(
++                                            "clip.transform id=${target.id} scale=${"%.3f".format(curScale)} " +
++                                                "x=${"%.3f".format(curX)} y=${"%.3f".format(curY)} rot=${"%.1f".format(curRot)}"
++                                        )
++                                        event.changes.forEach { it.consume() }
++                                    }
++                                }
++                            } while (pressed)
++                            if (!transformed) {
++                                vm.execute("toggle")
++                            }
++                        } finally {
++                            if (batchOpen) vm.engine.endBatch()
++                        }
+                     }
+                 }
+         ) {
+@@ -139,12 +174,39 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
+                                         else Modifier
+                                     )
+                             ) {
++                                val family = when (clip.fontFamily.lowercase().trim()) {
++                                    "serif", "playfair", "georgia", "merriweather" -> FontFamily.Serif
++                                    "mono", "monospace", "jetbrains", "code", "courier" -> FontFamily.Monospace
++                                    else -> FontFamily.SansSerif
++                                }
++                                val align = when (clip.textAlign.lowercase()) {
++                                    "left" -> TextAlign.Start
++                                    "right" -> TextAlign.End
++                                    else -> TextAlign.Center
++                                }
++                                val shadow = when {
++                                    clip.glowBlur > 0f -> Shadow(
++                                        color = parseComposeColor(clip.glowColorHex, Color(0xFF9B5CFF)),
++                                        offset = Offset.Zero,
++                                        blurRadius = (clip.glowBlur * stageSize.height / OverlayBitmaps.DESIGN_HEIGHT).coerceIn(1f, 40f)
++                                    )
++                                    clip.shadowBlur > 0f -> Shadow(
++                                        color = Color.Black.copy(alpha = 0.72f),
++                                        offset = Offset(0f, (clip.shadowBlur * 0.25f).coerceAtLeast(1f)),
++                                        blurRadius = (clip.shadowBlur * stageSize.height / OverlayBitmaps.DESIGN_HEIGHT).coerceIn(1f, 32f)
++                                    )
++                                    else -> null
++                                }
+                                 Text(
+                                     clip.text,
+                                     color = parseComposeColor(clip.textColorHex, Color.White),
+                                     fontSize = sp,
+-                                    fontWeight = if (clip.bold) FontWeight.Bold else FontWeight.Normal,
+-                                    lineHeight = sp * 1.2f
++                                    fontFamily = family,
++                                    fontWeight = if (clip.bold || clip.fontWeight >= 600) FontWeight.Bold else FontWeight.Normal,
++                                    letterSpacing = (clip.letterSpacing * stageSize.height / OverlayBitmaps.DESIGN_HEIGHT / density).sp,
++                                    lineHeight = sp * (clip.lineHeight / 1.2f).coerceIn(0.75f, 3.0f),
++                                    textAlign = align,
++                                    style = TextStyle(shadow = shadow)
+                                 )
+                             }
+                         }
+diff --git a/app/src/main/java/com/jadoonstudio/x/ui/StudioScreen.kt b/app/src/main/java/com/jadoonstudio/x/ui/StudioScreen.kt
+index 8b4676a..d637331 100644
+--- a/app/src/main/java/com/jadoonstudio/x/ui/StudioScreen.kt
++++ b/app/src/main/java/com/jadoonstudio/x/ui/StudioScreen.kt
+@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import com.jadoonstudio.x.StudioViewModel
++import com.jadoonstudio.x.core.Catalogs
+ 
+ private fun clock(ms: Long): String {
+     val v = ms.coerceAtLeast(0L)
+@@ -80,9 +81,10 @@ fun StudioScreen(
+             runCatching {
+                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+             }
+-            vm.execute("import.media uri=\"$uri\"")
+         }
+-        if (uris.isNotEmpty()) vm.execute("timeline.ripple")
++        if (uris.isNotEmpty()) {
++            vm.importMediaAsync(uris.map { it.toString() }, rippleVideo = true)
++        }
+     }
+ 
+     Column(
+@@ -165,13 +167,15 @@ fun StudioScreen(
+             PillButton("Marker") { vm.execute("marker.add label=\"Mark\"") }
+             PillButton("Beats") { vm.execute("timeline.beats bpm=120 count=16") }
+             PillButton("Ratio ${project.ratioW}:${project.ratioH}") {
+-                val next = if (project.ratioW == 9) "16:9" else "9:16"
++                val cur = "${project.ratioW}:${project.ratioH}"
++                val idx = Catalogs.RATIOS.indexOfFirst { it.id == cur }
++                val next = Catalogs.RATIOS[(idx + 1) % Catalogs.RATIOS.size].id
+                 vm.execute("project.ratio ratio=$next")
+             }
+         }
+ 
+         Spacer(Modifier.height(4.dp))
+-        TimelineView(vm, Modifier.height((24 + 50 * project.tracks.size).dp))
++        TimelineView(vm, Modifier.height((24 + 52 * project.tracks.size).dp))
+         InspectorPanel(vm, Modifier.weight(1f))
+     }
+ }
+diff --git a/app/src/main/java/com/jadoonstudio/x/ui/TimelineView.kt b/app/src/main/java/com/jadoonstudio/x/ui/TimelineView.kt
+index bdcd0cc..9eb2f4f 100644
+--- a/app/src/main/java/com/jadoonstudio/x/ui/TimelineView.kt
++++ b/app/src/main/java/com/jadoonstudio/x/ui/TimelineView.kt
+@@ -74,6 +74,7 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
+     val density = LocalDensity.current.density
+     val scroll = rememberScrollState()
+     val contentW = ((maxOf(project.durationMs, 30_000L) + 10_000L) * pxPerMs / density).dp
++    var snapGuideMs by remember { mutableStateOf<Long?>(null) }
+ 
+     // Keep the playhead in view while playing.
+     LaunchedEffect(state.playheadMs, state.playing) {
+@@ -149,15 +150,62 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
+                             color = XMuted, fontSize = 9.sp
+                         )
+                     }
++                    // Render timeline markers on ruler
++                    project.markers.forEach { marker ->
++                        val mColor = parseComposeColor(marker.colorHex, Color(0xFFFBBF24))
++                        Box(
++                            Modifier
++                                .offset(x = (marker.timeMs * pxPerMs / density).dp)
++                                .width(2.dp)
++                                .fillMaxHeight()
++                                .background(mColor)
++                        )
++                        Text(
++                            marker.label.take(10),
++                            Modifier
++                                .offset(x = (marker.timeMs * pxPerMs / density + 3f).dp, y = 9.dp),
++                            color = mColor, fontSize = 8.sp, maxLines = 1
++                        )
++                    }
+                 }
+                 project.tracks.forEach { track ->
+                     Box(Modifier.height(TRACK_H).fillMaxWidth().padding(vertical = 3.dp)) {
+                         project.clipsOn(track.id).forEach { clip ->
+-                            ClipBlock(vm, clip, pxPerMs, track.locked, state.selectedClipId == clip.id)
++                            val snapTargets = if (project.snapEnabled) {
++                                buildList {
++                                    add(0L)
++                                    add(state.playheadMs)
++                                    project.markers.forEach { add(it.timeMs) }
++                                    project.clips.filter { it.id != clip.id }.forEach {
++                                        add(it.startMs)
++                                        add(it.endMs)
++                                    }
++                                }
++                            } else emptyList()
++                            ClipBlock(
++                                vm = vm,
++                                clip = clip,
++                                pxPerMs = pxPerMs,
++                                locked = track.locked,
++                                selected = state.selectedClipId == clip.id,
++                                snapEnabled = project.snapEnabled,
++                                snapTargets = snapTargets,
++                                onSnapGuide = { snapGuideMs = it }
++                            )
+                         }
+                     }
+                 }
+             }
++            // Magnetic snap guide line
++            snapGuideMs?.let { guideMs ->
++                Box(
++                    Modifier
++                        .offset(x = (guideMs * pxPerMs / density).dp)
++                        .width(1.5.dp)
++                        .fillMaxHeight()
++                        .background(XCyan)
++                )
++            }
+             // Playhead line
+             Box(
+                 Modifier
+@@ -170,8 +218,22 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
+     }
+ }
+ 
++private fun findSnapMs(candidateMs: Long, targets: List<Long>, thresholdMs: Long): Long? =
++    targets.map { it to kotlin.math.abs(it - candidateMs) }
++        .filter { it.second <= thresholdMs }
++        .minByOrNull { it.second }?.first
++
+ @Composable
+-private fun ClipBlock(vm: StudioViewModel, clip: Clip, pxPerMs: Float, locked: Boolean, selected: Boolean) {
++private fun ClipBlock(
++    vm: StudioViewModel,
++    clip: Clip,
++    pxPerMs: Float,
++    locked: Boolean,
++    selected: Boolean,
++    snapEnabled: Boolean,
++    snapTargets: List<Long>,
++    onSnapGuide: (Long?) -> Unit
++) {
+     val density = LocalDensity.current.density
+     val color = clipColor(clip.kind)
+     var menu by remember { mutableStateOf(false) }
+@@ -204,11 +266,23 @@ private fun ClipBlock(vm: StudioViewModel, clip: Clip, pxPerMs: Float, locked: B
+                         dragStart = clip.startMs
+                         dragTotal = 0f
+                     },
+-                    onDragEnd = { vm.engine.endBatch() },
+-                    onDragCancel = { vm.engine.endBatch() }
++                    onDragEnd = { onSnapGuide(null); vm.engine.endBatch() },
++                    onDragCancel = { onSnapGuide(null); vm.engine.endBatch() }
+                 ) { _, amount ->
+                     dragTotal += amount
+-                    val newStart = (dragStart + (dragTotal / pxPerMs).roundToLong()).coerceAtLeast(0L)
++                    var newStart = (dragStart + (dragTotal / pxPerMs).roundToLong()).coerceAtLeast(0L)
++                    if (snapEnabled && snapTargets.isNotEmpty()) {
++                        val thresholdMs = (12f / pxPerMs).roundToLong().coerceIn(80L, 400L)
++                        val snapStart = findSnapMs(newStart, snapTargets, thresholdMs)
++                        val snapEnd = findSnapMs(newStart + clip.durationMs, snapTargets, thresholdMs)
++                        when {
++                            snapStart != null -> { newStart = snapStart; onSnapGuide(snapStart) }
++                            snapEnd != null -> { newStart = (snapEnd - clip.durationMs).coerceAtLeast(0L); onSnapGuide(snapEnd) }
++                            else -> onSnapGuide(null)
++                        }
++                    } else {
++                        onSnapGuide(null)
++                    }
+                     vm.execute("clip.move id=${clip.id} start=$newStart")
+                 }
+             }
+diff --git a/app/src/main/res/xml/network_security_config.xml b/app/src/main/res/xml/network_security_config.xml
+new file mode 100644
+index 0000000..3640451
+--- /dev/null
++++ b/app/src/main/res/xml/network_security_config.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<network-security-config>
++    <base-config cleartextTrafficPermitted="false" />
++    <!-- Allow plain HTTP only for local loopback servers (Ollama, LM Studio, Jan, vLLM, LiteLLM). -->
++    <domain-config cleartextTrafficPermitted="true">
++        <domain includeSubdomains="false">127.0.0.1</domain>
++        <domain includeSubdomains="false">localhost</domain>
++    </domain-config>
++</network-security-config>
+diff --git a/app/src/test/java/com/jadoonstudio/x/core/HardeningFixesTest.kt b/app/src/test/java/com/jadoonstudio/x/core/HardeningFixesTest.kt
+new file mode 100644
+index 0000000..fb7ac93
+--- /dev/null
++++ b/app/src/test/java/com/jadoonstudio/x/core/HardeningFixesTest.kt
+@@ -0,0 +1,144 @@
++package com.jadoonstudio.x.core
++
++import com.jadoonstudio.x.agents.BillingGroup
++import com.jadoonstudio.x.agents.CrewSettings
++import com.jadoonstudio.x.agents.Providers
++import com.jadoonstudio.x.agents.localBrain2
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertNotNull
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class HardeningFixesTest {
++
++    private fun populated(): Pair<Engine, FakeHost> {
++        val (e, h) = freshEngine()
++        e.adoptProject(populatedProject())
++        return e to h
++    }
++
++    @Test fun typoCorrectorRepairsArgsWithoutRegexCrash() {
++        assertEquals("clip.transform scale=1.2", TypoCorrector.repair("clip.trnsform scale=1.2"))
++        assertEquals("clip.color brightness=1.2", TypoCorrector.repair("clpi.color birghtness=1.2"))
++    }
++
++    @Test fun splitPreservesAndShiftsKeyframes() {
++        val (e, _) = populated()
++        e.execute("kf.add id=vid1 at=0 opacity=0 scale=1.0")
++        e.execute("kf.add id=vid1 at=4000 opacity=1 scale=2.0")
++        assertTrue(e.execute("clip.split id=vid1 at=2000").ok)
++
++        val left = e.state.project.clip("vid1")!!
++        val right = e.state.project.clips.first { it.id != "vid1" && it.name == "A" }
++        assertTrue(left.kfs.size >= 2)
++        assertEquals(2.0f, left.kfs.last().timeSec, 0.01f)
++        assertEquals(0.5f, left.kfs.last().opacity, 0.05f)
++        assertEquals(1.5f, left.kfs.last().scale, 0.05f)
++
++        assertTrue(right.kfs.size >= 2)
++        assertEquals(0.0f, right.kfs.first().timeSec, 0.01f)
++        assertEquals(0.5f, right.kfs.first().opacity, 0.05f)
++        assertEquals(1.5f, right.kfs.first().scale, 0.05f)
++        assertEquals(2.0f, right.kfs.last().timeSec, 0.01f)
++        assertEquals(1.0f, right.kfs.last().opacity, 0.01f)
++    }
++
++    @Test fun splitAllAndTrimLeftPreserveKeyframes() {
++        val (e, _) = populated()
++        e.execute("kf.add id=vid1 at=0 opacity=0")
++        e.execute("kf.add id=vid1 at=4000 opacity=1")
++        assertTrue(e.execute("clip.split_all at=2000").ok)
++        val right = e.state.project.clips.first { it.id != "vid1" && it.name == "A" }
++        assertTrue(right.kfs.isNotEmpty())
++        assertEquals(0.0f, right.kfs.first().timeSec, 0.01f)
++
++        val (e2, _) = populated()
++        e2.execute("kf.add id=vid1 at=0 opacity=0")
++        e2.execute("kf.add id=vid1 at=4000 opacity=1")
++        assertTrue(e2.execute("clip.trim_left id=vid1 at=2000").ok)
++        val trimmed = e2.state.project.clip("vid1")!!
++        assertEquals(2000L, trimmed.startMs)
++        assertEquals(4000L, trimmed.durationMs)
++        assertEquals(0.0f, trimmed.kfs.first().timeSec, 0.01f)
++        assertEquals(2.0f, trimmed.kfs.last().timeSec, 0.01f)
++    }
++
++    @Test fun setPlayheadClampsUpperBound() {
++        val (e, _) = populated()
++        val maxDur = e.state.project.durationMs
++        e.setPlayhead(maxDur + 99_999L)
++        assertEquals(maxDur, e.state.playheadMs)
++        e.setPlayhead(-500L)
++        assertEquals(0L, e.state.playheadMs)
++    }
++
++    @Test fun lockedTrackBlocksMutations() {
++        val (e, _) = populated()
++        assertTrue(e.execute("track.lock id=V1 on=true").ok)
++        assertFalse(e.execute("clip.delete id=vid1").ok)
++        assertNotNull(e.state.project.clip("vid1"))
++        assertFalse(e.execute("clip.move id=vid1 start=1200").ok)
++        assertEquals(0L, e.state.project.clip("vid1")!!.startMs)
++        assertFalse(e.execute("clip.trim id=vid1 start=500 end=2000").ok)
++        assertFalse(e.execute("clip.split id=vid1 at=2000").ok)
++    }
++
++    @Test fun audioIsolateAndPresetBakeSingleEqSourceOfTruth() {
++        val (e, _) = populated()
++        assertTrue(e.execute("audio.isolate id=aud1 mode=voice").ok)
++        val isolated = e.state.project.clip("aud1")!!
++        assertEquals(-4f, isolated.eqLow, 0.01f)
++        assertEquals(4f, isolated.eqMid, 0.01f)
++        assertEquals(2f, isolated.eqHigh, 0.01f)
++
++        val preset = Catalogs.findAudioPreset("studio-voice-1")!!
++        assertTrue(e.execute("audio.preset id=aud1 preset=studio-voice-1").ok)
++        val afterPreset = e.state.project.clip("aud1")!!
++        assertEquals(preset.lowDb, afterPreset.eqLow, 0.01f)
++        assertEquals(preset.midDb, afterPreset.eqMid, 0.01f)
++        assertEquals(preset.highDb, afterPreset.eqHigh, 0.01f)
++    }
++
++    @Test fun layerMoveRejectsCrossTypeTrackMove() {
++        val (e, _) = populated()
++        // populatedProject tracks: V1 (visual), L1 (visual), S1 (audio)
++        assertFalse(e.execute("clip.layer_up id=aud1").ok)
++        assertEquals("S1", e.state.project.clip("aud1")!!.trackId)
++        assertFalse(e.execute("clip.layer_down id=txt1").ok)
++        assertEquals("L1", e.state.project.clip("txt1")!!.trackId)
++    }
++
++    @Test fun commandRegistryParityAndSfxBrain() {
++        val registryIds = CommandRegistry.specs.map { it.id }.toSet()
++        val missing = Engine.EDITABLE.filterNot { it in registryIds }
++        assertTrue("EDITABLE verbs missing from CommandRegistry: $missing", missing.isEmpty())
++
++        val sfxCmds = localBrain2("sfx", "add whoosh", populatedProject(), null)
++        assertNotNull(sfxCmds)
++        assertTrue(sfxCmds!!.isNotEmpty())
++        assertTrue(sfxCmds.all { it.startsWith("sfx.add preset=whoosh-tight") })
++    }
++
++    @Test fun macroStripsHardcodedUuid() {
++        val (e, h) = populated()
++        val uuid = "123e4567-e89b-12d3-a456-426614174000"
++        e.execute("macro.record name=\"Portable\"")
++        e.execute("clip.volume id=$uuid v=0.8")
++        e.execute("macro.stop")
++        val saved = h.macros().all()["Portable"]!!
++        assertEquals(1, saved.size)
++        assertFalse(saved[0].contains(uuid))
++    }
++
++    @Test fun specialistProvidersExcludedFromChatRouting() {
++        val specialistIds = listOf("runway", "kling", "elevenlabs", "deepgram", "assemblyai", "shotstack", "twelvelabs")
++        for (id in specialistIds) {
++            val preset = Providers.preset(id)
++            assertEquals(BillingGroup.VIDEO_AI, preset.billingGroup)
++            val cs = CrewSettings(providerId = id, apiKey = "sk-test")
++            assertTrue(cs.isSpecialist)
++            assertFalse(cs.hasRemote)
++        }
++    }
++}
