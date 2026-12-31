@@ -467,7 +467,7 @@ private fun ApiAgentsTab(vm: StudioViewModel) {
                             }
                         }
                         if (selected.signupUrl.isNotBlank()) {
-                            IconAction(Icons.Default.OpenInNew, "Get API Key", tint = XLavender) {
+                                IconAction(Icons.AutoMirrored.Filled.OpenInNew, "Get API Key", tint = XLavender) {
                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(selected.signupUrl))) }
                             }
                         }
