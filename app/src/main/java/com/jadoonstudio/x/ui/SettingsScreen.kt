@@ -117,6 +117,7 @@ fun SettingsScreen(vm: StudioViewModel, onBack: () -> Unit) {
                                 s.providerId = p.id
                                 baseUrl = s.baseUrl
                                 model = s.model
+                                apiKey = s.apiKey()
                                 liveModels = emptyList()
                                 menu = false
                             }
