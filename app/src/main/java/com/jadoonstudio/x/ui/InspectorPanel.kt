@@ -276,6 +276,23 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                                 Catalogs.FONTS.map { f -> Triple(f, f, clip.fontFamily.equals(f, ignoreCase = true)) }
                             }
                         ) { vm.execute("clip.text id=$id font=\"$it\"") }
+                                                    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                            if (uri != null) {
+                                runCatching {
+                                    val dir = File(context.filesDir, "fonts").apply { mkdirs() }
+                                    val out = File(dir, "custom_${System.currentTimeMillis()}.ttf")
+                                    context.contentResolver.openInputStream(uri)?.use { input ->
+                                        out.outputStream().use { input.copyTo(it) }
+                                    }
+                                    if (out.exists() && out.length() > 0L) {
+                                        vm.execute("clip.text id=$id font=\"file:${out.absolutePath}\"")
+                                        vm.notify("Custom font applied")
+                                    }
+                                }.onFailure { vm.notify("Could not import font") }
+                            }
+                        }
+                        PillButton("Import .ttf / .otf Font") { fontPicker.launch(arrayOf("*/*")) }
+
                         CommandSlider(vm, "Size", clip.fontSizeSp, 8f..140f, { "${it.toInt()}sp" }) { "clip.text id=$id size=${it.toInt()}" }
                         CommandSlider(vm, "Glow", clip.glowBlur, 0f..60f, { "${it.toInt()}px" }) { "clip.text id=$id glow=${it.toInt()}" }
                         CommandSlider(vm, "Shadow", clip.shadowBlur, 0f..60f, { "${it.toInt()}px" }) { "clip.text id=$id shadow=${it.toInt()}" }
