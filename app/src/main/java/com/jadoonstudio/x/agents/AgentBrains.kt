@@ -102,7 +102,7 @@ internal fun localBrain1(role: String, intent: String, p: Project, sel: String?)
                 out.add("clip.add kind=text text=\"$title\" start=0 dur=2500 name=Title")
             }
             out.add("captions.style size=24 bold=true color=$color bg=#000000")
-            texts.filter { !it.name.startsWith("Caption") }.forEach {
+                texts.filter { !it.isCaption && !it.name.startsWith("Caption") }.forEach {
                 out.add("clip.text id=${it.id} size=34 bold=true color=$color bg=#000000")
             }
             return out
