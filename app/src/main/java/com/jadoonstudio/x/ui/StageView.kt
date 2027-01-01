@@ -11,10 +11,14 @@ import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -160,6 +164,7 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                 .sortedWith(compareBy({ order[it.trackId] ?: 0 }, { it.startMs }))
                 .forEach { clip ->
                     val xf = interpolate(clip, (ms - clip.startMs) / 1000f)
+                    val bm = parseBlendMode(clip.blendMode)
                     val layer = Modifier
                         .align(Alignment.Center)
                         .graphicsLayer {
@@ -172,12 +177,20 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             rotationY = clip.tiltY
                             cameraDistance = 12f * density
                             alpha = xf.opacity.coerceIn(0f, 1f)
-                            val bm = parseBlendMode(clip.blendMode)
                             if (bm != BlendMode.SrcOver) {
                                 compositingStrategy = CompositingStrategy.Offscreen
-                                blendMode = bm
                             }
                         }
+                        .then(
+                            if (bm != BlendMode.SrcOver) Modifier.drawWithContent {
+                                drawIntoCanvas { canvas ->
+                                    val p = Paint().apply { blendMode = bm }
+                                    canvas.saveLayer(Rect(0f, 0f, size.width, size.height), p)
+                                    drawContent()
+                                    canvas.restore()
+                                }
+                            } else Modifier
+                        )
                         .clickable { vm.execute("clip.select id=${clip.id}") }
                     when (clip.kind) {
                         ClipKind.TEXT -> {
