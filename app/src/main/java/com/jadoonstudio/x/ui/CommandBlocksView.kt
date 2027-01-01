@@ -217,7 +217,7 @@ private fun CommandBlockCard(
         ) {
             Text(block.sourceLabel, color = XMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
             if (block.status == CommandBlockStatus.PENDING_APPROVAL) {
-                BlockActionPill("Approve", XPurple, Color.White, onApprove)
+                BlockActionPill("Approve", XPurple, XText, onApprove)
             }
             if (block.status == CommandBlockStatus.APPLIED) {
                 BlockActionPill("Undo", XSurface2, XText, onUndo)

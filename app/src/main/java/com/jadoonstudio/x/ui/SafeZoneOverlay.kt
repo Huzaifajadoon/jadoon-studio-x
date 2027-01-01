@@ -27,8 +27,8 @@ fun SafeZoneOverlay(
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
-        val line = Color(0x99D6BCFF)
-        val danger = Color(0x28F87171)
+        val line = XLavender.copy(alpha = 0.6f)
+        val danger = XRed.copy(alpha = 0.16f)
 
         when (mode.lowercase()) {
             "center" -> {

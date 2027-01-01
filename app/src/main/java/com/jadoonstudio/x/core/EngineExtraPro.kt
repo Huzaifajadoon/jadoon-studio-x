@@ -21,6 +21,38 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
             mutate { it.copy(fps = v) }
             return ok("FPS $v")
         }
+        "project.backup" -> {
+            val id = p.str("id")
+            val includeMedia = p.b("media", false)
+            return ok(host.backupProject(id, includeMedia))
+        }
+        "project.restore" -> {
+            val path = p.str("path", p.positional)
+            return ok(host.restoreProject(path))
+        }
+        "import.url" -> {
+            val url = p.str("url", p.positional).trim()
+            if (url.isBlank() || !(url.startsWith("http://") || url.startsWith("https://"))) {
+                return err("url= must be a direct http:// or https:// media link")
+            }
+            val start = p.l("start", 0L).coerceAtLeast(0L)
+            val end = p.l("end", 0L).coerceAtLeast(0L)
+            val quality = p.str("quality", "auto")
+            return ok(host.importUrl(url, start, end, quality))
+        }
+        "track.reorder" -> {
+            val id = p.str("id")
+            val dir = p.str("dir", p.positional.ifBlank { "up" }).lowercase()
+            val idx = proj.tracks.indexOfFirst { it.id == id }
+            if (idx < 0) return err("track '$id' not found")
+            val targetIdx = if (dir == "down") idx + 1 else idx - 1
+            if (targetIdx !in proj.tracks.indices) return ok("Track already at edge")
+            val list = proj.tracks.toMutableList()
+            val item = list.removeAt(idx)
+            list.add(targetIdx, item)
+            mutate { it.copy(tracks = list) }
+            return ok("Moved track ${item.name} $dir")
+        }
         "project.duplicate" -> {
             val copy = proj.copy(
                 id = UUID.randomUUID().toString(),
@@ -289,7 +321,12 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
                 else -> Triple(0f, 0f, 0f)
             }
             mutateClip(c.id) { it.copy(isolateMode = mode, eqLow = low, eqMid = mid, eqHigh = high) }
-            return ok("Isolate: $mode")
+            val label = when (mode) {
+                "voice" -> "Voice Boost EQ"
+                "music" -> "Music Scoop EQ"
+                else -> "Flat EQ"
+            }
+            return ok("EQ mode: $label (3-band EQ, not AI stem separation)")
         }
         "audio.duck" -> {
             val level = p.f("level", 0.35f).coerceIn(0.05f, 1f)

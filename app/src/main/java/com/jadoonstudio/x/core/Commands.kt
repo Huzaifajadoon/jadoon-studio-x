@@ -97,8 +97,11 @@ object CommandRegistry {
         CommandSpec("project.delete", "Project", "Delete a saved project", "id=", "project.delete id=abc123"),
         CommandSpec("project.list", "Project", "List saved projects", "", "project.list"),
         CommandSpec("project.meta", "Project", "Set project metadata (title, description, tags)", "key= value=", "project.meta key=title value=\"My Video\""),
+        CommandSpec("project.backup", "Project", "Backup project (.jdx.zip) with optional media", "id= media=true|false", "project.backup media=true"),
+        CommandSpec("project.restore", "Project", "Restore project from .jdx.zip backup", "path=", "project.restore"),
         // Media
         CommandSpec("import.media", "Media", "Import video/audio/image from a content URI", "uri= kind= track= start=", "import.media uri=content://… kind=video"),
+        CommandSpec("import.url", "Media", "Import direct HTTP/HTTPS progressive media clip (with optional start/end)", "url= start= end= quality=auto|high|medium|low", "import.url url=https://example.com/video.mp4 start=0 end=15s quality=auto"),
         // Clips & Batch
         CommandSpec("clip.add", "Clips", "Add a clip (text/shape need no media)", "kind= track= start= dur= text= uri= name=", "clip.add kind=text text=\"Hello\" start=0 dur=3000"),
         CommandSpec("clip.select", "Clips", "Select a clip by id, prefix or name", "id=", "clip.select id=9f2c"),
@@ -128,7 +131,7 @@ object CommandRegistry {
         CommandSpec("clip.mask", "Transform", "Apply shape mask + feather & radius", "id= shape=none|circle|ellipse|roundrect|diamond|triangle|hexagon|star|heart|inset feather=0..40 radius=0..120", "clip.mask shape=circle feather=8"),
         CommandSpec("clip.shape", "Transform", "Set vector shape type (16) and fill color", "id= type=rect|roundrect|circle|ellipse|triangle|diamond|pentagon|hexagon|octagon|star|heart|arrow|badge|pill|frame|cross color= radius=0..120", "clip.shape type=star color=#9B5CFF"),
         // Text & Typography
-        CommandSpec("clip.text", "Text", "Edit text, font (104), size, weight, color, glow, stroke, pill", "id= text= font= color= size=8..160 weight=300..900 bold=true|false align=left|center|right spacing=-4..24 lineheight=0.8..2.5 shadow=0..60 glow=0..60 glowcolor= stroke=0..12 strokecolor= bg=", "clip.text text=\"Title\" font=Anton color=#FFFFFF size=52 glow=24"),
+        CommandSpec("clip.text", "Text", "Edit text, font (104), size, weight, color, glow, stroke, pill", "id= text= font= color= size=8..160 weight=300..900 bold=true|false italic=true|false align=left|center|right spacing=-4..24 lineheight=0.8..2.5 shadow=0..60 glow=0..60 glowcolor= stroke=0..12 strokecolor= bg=", "clip.text text=\"Title\" font=Anton color=#FFFFFF size=52 glow=24"),
         // Color & VFX
         CommandSpec("clip.color", "Color & FX", "Apply LUT (101 presets) + brightness/contrast/sat/temp/tint", "id= lut= brightness=0.2..2.5 contrast=0.2..2.5 saturation=0..3 temp=-100..100 tint=-100..100", "clip.color lut=cinema-pro contrast=1.15"),
         CommandSpec("clip.vfx", "Color & FX", "Set hue, blur, vignette, sharpen & film grain", "id= hue=-180..180 blur=0..20 vignette=0..100 sharpen=0..100 grain=0..100", "clip.vfx vignette=35 grain=12"),
@@ -159,6 +162,7 @@ object CommandRegistry {
         CommandSpec("track.toggle", "Tracks", "Show / hide track", "id=", "track.toggle id=L1"),
         CommandSpec("track.lock", "Tracks", "Lock / unlock track", "id= on=", "track.lock id=V1 on=true"),
         CommandSpec("track.delete", "Tracks", "Delete track and its clips", "id=", "track.delete id=L2"),
+        CommandSpec("track.reorder", "Tracks", "Move track up or down in timeline stack", "id= dir=up|down", "track.reorder id=L1 dir=up"),
         CommandSpec("timeline.ripple", "Timeline", "Close gaps between video clips", "", "timeline.ripple"),
         CommandSpec("timeline.snap", "Timeline", "Toggle magnetic timeline snap", "on=true|false", "timeline.snap on=true"),
         CommandSpec("timeline.beats", "Timeline", "Add beat-sync markers at BPM", "bpm=120 count=16", "timeline.beats bpm=120 count=16"),

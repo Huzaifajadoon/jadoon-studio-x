@@ -56,7 +56,7 @@ private fun clipColor(kind: ClipKind): Color = when (kind) {
     ClipKind.VIDEO -> XCyan
     ClipKind.AUDIO -> XOrange
     ClipKind.TEXT -> XGreen
-    ClipKind.SHAPE -> Color(0xFFA78BFA)
+    ClipKind.SHAPE -> XPurple
     ClipKind.IMAGE -> Color(0xFF60A5FA)
 }
 
@@ -152,7 +152,7 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                     }
                     // Render timeline markers on ruler
                     project.markers.forEach { marker ->
-                        val mColor = parseComposeColor(marker.colorHex, Color(0xFFFBBF24))
+                        val mColor = parseComposeColor(marker.colorHex, XOrange)
                         Box(
                             Modifier
                                 .offset(x = (marker.timeMs * pxPerMs / density).dp)

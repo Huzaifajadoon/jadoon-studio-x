@@ -63,6 +63,7 @@ data class Clip(
     val fontFamily: String = "Inter",
     val fontWeight: Int = 700,
     val bold: Boolean = false,
+    val italic: Boolean = false,
     val textAlign: String = "center",  // left | center | right
     val letterSpacing: Float = 0f,
     val lineHeight: Float = 1.2f,

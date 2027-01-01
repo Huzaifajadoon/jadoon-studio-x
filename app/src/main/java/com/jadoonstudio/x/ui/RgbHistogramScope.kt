@@ -167,9 +167,9 @@ fun RgbHistogramScope(
                 drawPath(path, color = color, style = Stroke(width = stroke))
             }
 
-            drawChannel(hist.luma, Color.White.copy(alpha = 0.4f), 1.5f)
-            drawChannel(hist.r, Color(0xCCEF4444), 2f)
-            drawChannel(hist.g, Color(0xCC34D399), 2f)
+            drawChannel(hist.luma, XText.copy(alpha = 0.4f), 1.5f)
+            drawChannel(hist.r, XRed.copy(alpha = 0.8f), 2f)
+            drawChannel(hist.g, XGreen.copy(alpha = 0.8f), 2f)
             drawChannel(hist.b, Color(0xCC38BDF8), 2f)
         }
     }

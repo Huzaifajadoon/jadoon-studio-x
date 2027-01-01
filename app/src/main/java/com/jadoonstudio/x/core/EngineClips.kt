@@ -108,6 +108,7 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
                     fontSizeSp = p.f("size", it.fontSizeSp).coerceIn(8f, 160f),
                     fontWeight = p.i("weight", it.fontWeight).coerceIn(300, 900),
                     bold = p.b("bold", it.bold),
+                    italic = p.b("italic", it.italic),
                     textAlign = p.str("align", it.textAlign).lowercase(),
                     letterSpacing = p.f("spacing", it.letterSpacing).coerceIn(-4f, 24f),
                     lineHeight = p.f("lineheight", it.lineHeight).coerceIn(0.8f, 2.5f),

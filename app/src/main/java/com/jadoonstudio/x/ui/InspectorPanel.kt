@@ -270,8 +270,8 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                     CommandSlider(vm, "Pan (L/R)", clip.pan, -100f..100f, { "${it.toInt()}" }) { "audio.pan id=$id v=$it" }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         XChip(if (clip.muted) "Muted" else "Mute", clip.muted) { vm.execute("clip.mute id=$id on=${!clip.muted}") }
-                        XChip("Voice Iso", clip.isolateMode == "voice") { vm.execute("audio.isolate id=$id mode=${if (clip.isolateMode == "voice") "flat" else "voice"}") }
-                        XChip("Music Iso", clip.isolateMode == "music") { vm.execute("audio.isolate id=$id mode=${if (clip.isolateMode == "music") "flat" else "music"}") }
+                        XChip("Voice EQ", clip.isolateMode == "voice") { vm.execute("audio.isolate id=$id mode=${if (clip.isolateMode == "voice") "flat" else "voice"}") }
+                        XChip("Music EQ", clip.isolateMode == "music") { vm.execute("audio.isolate id=$id mode=${if (clip.isolateMode == "music") "flat" else "music"}") }
   }
                     SectionTitle("3-Band EQ (dB)")
                     CommandSlider(vm, "Low (Bass)", clip.eqLow, -12f..12f, { "${it.toInt()} dB" }) { "audio.eq id=$id low=$it" }

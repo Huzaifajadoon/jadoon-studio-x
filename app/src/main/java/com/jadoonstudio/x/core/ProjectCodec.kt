@@ -82,6 +82,7 @@ object ProjectCodec {
         put("fontFamily", c.fontFamily)
         put("fontWeight", c.fontWeight)
         put("bold", c.bold)
+        put("italic", c.italic)
         put("textAlign", c.textAlign)
         put("letterSpacing", c.letterSpacing.toDouble())
         put("lineHeight", c.lineHeight.toDouble())
@@ -266,6 +267,7 @@ object ProjectCodec {
             fontFamily = o.optString("fontFamily", "Inter"),
             fontWeight = o.optInt("fontWeight", 700),
             bold = o.optBoolean("bold", false),
+            italic = o.optBoolean("italic", false),
             textAlign = o.optString("textAlign", "center"),
             letterSpacing = o.optDouble("letterSpacing", 0.0).toFloat(),
             lineHeight = o.optDouble("lineHeight", 1.2).toFloat(),

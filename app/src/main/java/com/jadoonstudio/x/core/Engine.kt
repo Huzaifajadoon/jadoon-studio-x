@@ -33,6 +33,9 @@ interface EngineHost {
     fun notify(msg: String)
     fun playheadMs(): Long
     fun macros(): MacroStore
+    fun backupProject(id: String = "", includeMedia: Boolean = false): String = "Backup UI is available in Hub (use Backup .zip)"
+    fun restoreProject(path: String = ""): String = "Restore UI is available in Hub (use Restore .zip)"
+    fun importUrl(url: String, startMs: Long = 0L, endMs: Long = 0L, quality: String = "auto"): String = "Direct URL import is ready in the Studio import dialog"
 }
 
 /**
@@ -254,7 +257,7 @@ class Engine(internal val host: EngineHost) {
 
     companion object {
         val EDITABLE = setOf(
-            "project.rename", "project.ratio", "project.bg", "project.fps", "project.meta", "import.media",
+            "project.rename", "project.ratio", "project.bg", "project.fps", "project.meta", "import.media", "import.url",
             "clip.add", "clip.delete", "clip.duplicate", "clip.split", "clip.split_all", "clip.trim",
             "clip.trim_left", "clip.trim_right", "clip.move", "clip.resize", "clip.speed", "clip.volume",
             "clip.mute", "clip.text", "clip.shape", "clip.transform", "clip.crop", "clip.color",
@@ -264,7 +267,7 @@ class Engine(internal val host: EngineHost) {
             "kf.add", "kf.remove", "kf.update", "kf.clear", "kf.easing",
             "audio.preset", "audio.eq", "audio.pan", "audio.fade", "audio.isolate",
             "audio.duck", "audio.normalize", "sfx.add",
-            "track.add", "track.rename", "track.toggle", "track.lock", "track.delete",
+            "track.add", "track.rename", "track.toggle", "track.lock", "track.delete", "track.reorder",
             "timeline.ripple", "timeline.snap", "timeline.beats",
             "marker.add", "marker.delete", "marker.clear",
             "captions.import", "captions.script", "captions.style", "captions.shift"

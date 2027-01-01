@@ -73,7 +73,7 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .aspectRatio(project.ratioW.toFloat() / project.ratioH)
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.Black)
+            .background(XBg)
     ) {
         AndroidView(
             factory = { ctx ->
@@ -172,7 +172,7 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                                     .then(
                                         if (clip.bgColorHex.isNotBlank()) Modifier
                                             .clip(RoundedCornerShape(6.dp))
-                                            .background(parseComposeColor(clip.bgColorHex, Color.Black))
+                                            .background(parseComposeColor(clip.bgColorHex, XBg))
                                             .padding(horizontal = 8.dp, vertical = 4.dp)
                                         else Modifier
                                     )
@@ -194,12 +194,12 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                                 }
                                 val shadow = when {
                                     clip.glowBlur > 0f -> Shadow(
-                                        color = parseComposeColor(clip.glowColorHex, Color(0xFF9B5CFF)),
+                                        color = parseComposeColor(clip.glowColorHex, XPurple),
                                         offset = Offset.Zero,
                                         blurRadius = (clip.glowBlur * stageSize.height / OverlayBitmaps.DESIGN_HEIGHT).coerceIn(1f, 40f)
                                     )
                                     clip.shadowBlur > 0f -> Shadow(
-                                        color = Color.Black.copy(alpha = 0.72f),
+                                        color = XBg.copy(alpha = 0.72f),
                                         offset = Offset(0f, (clip.shadowBlur * 0.25f).coerceAtLeast(1f)),
                                         blurRadius = (clip.shadowBlur * stageSize.height / OverlayBitmaps.DESIGN_HEIGHT).coerceIn(1f, 32f)
                                     )
@@ -207,7 +207,7 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                                 }
                                 Text(
                                     clip.text,
-                                    color = parseComposeColor(clip.textColorHex, Color.White),
+                                    color = parseComposeColor(clip.textColorHex, XText),
                                     fontSize = sp,
                                     fontFamily = family,
                                     fontWeight = if (clip.bold || clip.fontWeight >= 600) FontWeight.Bold else FontWeight.Normal,

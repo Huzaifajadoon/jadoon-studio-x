@@ -96,12 +96,12 @@ fun PillButton(
     onClick: () -> Unit
 ) {
     val bg = when {
-        primary -> Brush.linearGradient(listOf(Color.White, Color(0xFFEDE9FE)))
+        primary -> Brush.linearGradient(listOf(XText, XLavender))
         accent -> Brush.linearGradient(listOf(XPurple.copy(alpha = 0.45f), XViolet.copy(alpha = 0.65f)))
-        else -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.06f)))
+        else -> Brush.linearGradient(listOf(XText.copy(alpha = 0.06f), XText.copy(alpha = 0.06f)))
     }
     val border = when {
-        primary -> Color.White
+        primary -> XText
         accent -> XLavender.copy(alpha = 0.48f)
         danger -> XRed.copy(alpha = 0.35f)
         else -> XLine
@@ -200,7 +200,7 @@ fun CommandSlider(
                 valueRange = range,
                 modifier = Modifier.weight(1f),
                 colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
+                    thumbColor = XText,
                     activeTrackColor = XPurple,
                     inactiveTrackColor = XLine
                 )
