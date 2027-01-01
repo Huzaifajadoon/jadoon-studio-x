@@ -103,7 +103,7 @@ fun SettingsScreen(vm: StudioViewModel, onBack: () -> Unit) {
                     Text("▾", color = XCyan)
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = XSurface2) {
-                    Providers.presets.forEach { p ->
+                        activePresets.forEach { p ->
                         DropdownMenuItem(
                             text = {
                                 Column {
@@ -112,11 +112,11 @@ fun SettingsScreen(vm: StudioViewModel, onBack: () -> Unit) {
                                 }
                             },
                             onClick = {
-                                providerId = p.id; s.providerId = p.id
-                                
-baseUrl = ""; s.baseUrl = ""
-model = ""; s.model = ""
-                                
+                                providerId = p.id
+                                s.providerId = p.id
+                                baseUrl = s.baseUrl
+                                model = s.model
+                                liveModels = emptyList()
                                 menu = false
                             }
                         )
