@@ -3,8 +3,17 @@ package com.jadoonstudio.x
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.jadoonstudio.x.agents.AgentAccessMode
 import com.jadoonstudio.x.agents.AgentPlan
+import com.jadoonstudio.x.agents.BillingGroup
+import com.jadoonstudio.x.agents.ChatTurn
 import com.jadoonstudio.x.agents.Crew
+import com.jadoonstudio.x.agents.Providers
+import com.jadoonstudio.x.agents.SecretRedactor
+import com.jadoonstudio.x.agents.chatMessages
+import com.jadoonstudio.x.chat.ChatAssistant
+import com.jadoonstudio.x.chat.ChatBlockStatus
+import com.jadoonstudio.x.chat.ChatMessage
 import com.jadoonstudio.x.core.ClipKind
 import com.jadoonstudio.x.core.CmdResult
 import com.jadoonstudio.x.core.Cue
