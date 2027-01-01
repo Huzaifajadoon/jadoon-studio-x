@@ -136,9 +136,9 @@ class SettingsStore(context: Context) {
         accessMode = agentAccessMode
     )
 
-    companion object {
-        /** Session-only by design: never persisted unless rememberKey is on. */
-        @Volatile private var sessionKey: String? = null
+        companion object {
+        /** Session-only per-provider map: never leaks a key across providers. */
+        private val sessionKeys = java.util.concurrent.ConcurrentHashMap<String, String>()
     }
 }
 
