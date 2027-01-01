@@ -66,6 +66,7 @@ fun SettingsScreen(vm: StudioViewModel, onBack: () -> Unit) {
     var rememberKey by remember { mutableStateOf(s.rememberKey) }
     var aiTranslate by remember { mutableStateOf(s.aiTranslate) }
     var accessMode by remember { mutableStateOf(s.agentAccessMode) }
+    var externalControl by remember { mutableStateOf(s.externalControlEnabled) }
     var height by remember { mutableIntStateOf(s.exportHeight) }
     var fps by remember { mutableIntStateOf(s.exportFps) }
     var menu by remember { mutableStateOf(false) }
@@ -220,6 +221,16 @@ model = ""; s.model = ""
             }
             Text("Frame rate follows the source/encoder in v1 — the fps default is a hint.", color = XMuted, fontSize = 11.sp)
 
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = externalControl,
+                    onCheckedChange = { externalControl = it; s.externalControlEnabled = it },
+                    colors = SwitchDefaults.colors(checkedThumbColor = XBg, checkedTrackColor = XCyan)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Allow jadoonx://run deep links (external control)", color = XMuted, fontSize = 12.sp)
+            }
+            
             SectionTitle("Macros")
             if (macros.isEmpty()) {
                 EmptyHint("No macros yet. Record any sequence of edits with macro.record name=\"My Look\", then macro.stop — replay it on any project.")
