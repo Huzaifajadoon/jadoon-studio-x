@@ -95,9 +95,67 @@ object Providers {
         ProviderPreset("kling", "Kling AI (Gen Video)", "https://api.klingai.com/v1", "kling-v2", ProviderKind.OPENAI, BillingGroup.VIDEO_AI, "Limits vary", "https://klingai.com/", "High-motion text/image-to-video generation")
     )
 
-    fun byGroup(group: BillingGroup?): List<ProviderPreset> =
-        if (group == null) presets else presets.filter { it.billingGroup == group }
+        @Volatile
+    private var remoteOverrides: Map<String, ProviderPreset> = emptyMap()
 
-    fun preset(id: String): ProviderPreset = presets.firstOrNull { it.id == id } ?: presets[0]
+    /**
+     * Merges an optional remote JSON array of preset updates without removing built-ins.
+     * Returns how many presets were updated/added, or 0 if JSON is invalid (never crashes).
+     */
+    fun applyRemoteJson(rawJson: String): Int {
+        if (rawJson.isBlank()) {
+            remoteOverrides = emptyMap()
+            return 0
+        }
+        return runCatching {
+            val arr = org.json.JSONArray(rawJson)
+            val builtInIds = presets.associateBy { it.id }
+            val next = LinkedHashMap<String, ProviderPreset>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id").trim()
+                if (id.isBlank()) continue
+                val base = builtInIds[id]
+                val kind = runCatching {
+                    ProviderKind.valueOf(obj.optString("kind", base?.kind?.name ?: "OPENAI").uppercase())
+                }.getOrDefault(base?.kind ?: ProviderKind.OPENAI)
+                val group = runCatching {
+                    BillingGroup.valueOf(obj.optString("billingGroup", base?.billingGroup?.name ?: "PAID").uppercase())
+                }.getOrDefault(base?.billingGroup ?: BillingGroup.PAID)
+                next[id] = ProviderPreset(
+                    id = id,
+                    label = obj.optString("label", base?.label ?: id).ifBlank { base?.label ?: id },
+                    baseUrl = obj.optString("baseUrl", base?.baseUrl ?: ""),
+                    model = obj.optString("model", base?.model ?: ""),
+                    kind = kind,
+                    billingGroup = group,
+                    freeTier = obj.optString("freeTier", base?.freeTier ?: "Limits vary"),
+                    signupUrl = obj.optString("signupUrl", base?.signupUrl ?: ""),
+                    description = obj.optString("description", base?.description ?: ""),
+                    needsKey = if (obj.has("needsKey")) obj.optBoolean("needsKey", true) else (base?.needsKey ?: true)
+                )
+            }
+            remoteOverrides = next
+            next.size
+        }.getOrDefault(0)
+    }
+
+    /** Active preset list: built-ins merged with any valid cached remote JSON overrides. */
+    fun activePresets(): List<ProviderPreset> {
+        if (remoteOverrides.isEmpty()) return presets
+        val merged = LinkedHashMap<String, ProviderPreset>()
+        presets.forEach { merged[it.id] = remoteOverrides[it.id] ?: it }
+        remoteOverrides.forEach { (id, p) -> if (!merged.containsKey(id)) merged[id] = p }
+        return merged.values.toList()
+    }
+
+    fun byGroup(group: BillingGroup?): List<ProviderPreset> {
+        val list = activePresets()
+        return if (group == null) list else list.filter { it.billingGroup == group }
+    }
+
+    fun preset(id: String): ProviderPreset {
+        remoteOverrides[id]?.let { return it }
+        return presets.firstOrNull { it.id == id } ?: presets[0]
+    }
 }
-
