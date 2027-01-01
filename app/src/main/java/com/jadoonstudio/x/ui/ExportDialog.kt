@@ -1,6 +1,6 @@
 package com.jadoonstudio.x.ui
 
-import android.content.Inten
+import android.content.Intent
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
