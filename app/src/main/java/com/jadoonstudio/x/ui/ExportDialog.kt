@@ -126,7 +126,7 @@ fun ExportDialog(vm: StudioViewModel, onDismiss: () -> Unit) {
 
                 Text(
                     "v1 notes: per-clip speed is preview-only (export keeps original speed); " +
-                        "frame rate follows the source/encoder; preview plays the first active audio clip while export mixes all sound tracks.",
+                    "frame rate uses 24/25/30/48/50/60 fps when requested; export mixes all sound tracks.",
                     color = XMuted, fontSize = 11.sp, lineHeight = 16.sp
                 )
                 Spacer(Modifier.height(4.dp))
