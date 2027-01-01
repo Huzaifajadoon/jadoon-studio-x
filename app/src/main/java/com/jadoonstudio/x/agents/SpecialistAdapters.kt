@@ -209,16 +209,21 @@ object SpecialistAdapters {
             SpecialistResult.Error(SecretRedactor.redact(e.message ?: "Audio request failed").take(240))
         }
     }
-    
-    /** TwelveLabs (v1.3) video moment search request. */
-    fun buildTwelveLabsSearchRequest(apiKey: String, indexId: String, queryText: String): SpecialistRequest =
-        SpecialistRequest(
-            url = "https://api.twelvelabs.io/v1.3/search",
+        /** TwelveLabs video moment search request (supports baseUrl override). */
+    fun buildTwelveLabsSearchRequest(
+        apiKey: String,
+        indexId: String,
+        queryText: String,
+        baseUrl: String = "https://api.twelvelabs.io/v1.3"
+    ): SpecialistRequest {
+        val base = baseUrl.trim().trimEnd('/').ifBlank { "https://api.twelvelabs.io/v1.3" }
+        return SpecialistRequest(
+            url = "$base/search",
             headers = mapOf(
                 "x-api-key" to apiKey.trim(),
                 "Content-Type" to "application/json"
             ),
             jsonBody = "{\"index_id\":\"${esc(indexId)}\",\"query_text\":\"${esc(queryText)}\",\"search_options\":[\"visual\",\"audio\"]}"
         )
+    }
 }
-
