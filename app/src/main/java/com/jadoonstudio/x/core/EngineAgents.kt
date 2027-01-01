@@ -47,18 +47,18 @@ internal fun Engine.agentMiscCmd(verb: String, p: Parsed): CmdResult {
                     trackId = ensureTrack(track, ClipKind.TEXT), kind = ClipKind.TEXT,
                     name = "Caption ${cue.index}", startMs = cue.startMs,
                     durationMs = cue.endMs - cue.startMs, text = cue.text,
-                    fontSizeSp = p.f("size", 22f)
+                    fontSizeSp = p.f("size", 22f), isCaption = true
                 )
             }
             mutate { it.copy(clips = it.clips + clips) }
             return ok("Spread ${clips.size} lines across ${total}ms")
         }
         "captions.style" -> {
-            val caps = proj.clips.filter { it.name.startsWith("Caption") }
+            val caps = proj.clips.filter { it.isCaption || it.name.startsWith("Caption") }
             if (caps.isEmpty()) return err("no caption clips")
             mutate { pr ->
                 pr.copy(clips = pr.clips.map { c ->
-                    if (c.name.startsWith("Caption")) c.copy(
+                        if (c.isCaption || c.name.startsWith("Caption")) c.copy(
                         textColorHex = p.str("color", c.textColorHex),
                         fontSizeSp = p.f("size", c.fontSizeSp),
                         bold = p.b("bold", c.bold),
