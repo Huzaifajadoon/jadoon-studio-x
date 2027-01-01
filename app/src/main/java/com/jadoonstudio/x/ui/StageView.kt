@@ -160,7 +160,7 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             cameraDistance = 12f * density
                             alpha = xf.opacity.coerceIn(0f, 1f)
                         }
-                        .clickable { vm.execute("clip.select id=\"${clip.name}\"") }
+                        .clickable { vm.execute("clip.select id=${clip.id}") }
                     when (clip.kind) {
                         ClipKind.TEXT -> {
                             val fontPx = clip.fontSizeSp * stageSize.height / OverlayBitmaps.DESIGN_HEIGHT
