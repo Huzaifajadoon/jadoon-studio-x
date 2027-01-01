@@ -404,7 +404,7 @@ private fun ApiAgentsTab(vm: StudioViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val s = vm.settings
-    var group by remember { mutableStateOf<BillingGroup?>(null) }
+    var group by remember { mutableStateOf<BillingGroup?>(BillingGroup.VIDEO_AI) }
     var selectedId by remember { mutableStateOf(s.providerId) }
     var apiKey by remember { mutableStateOf(s.apiKey()) }
     var modelOverride by remember { mutableStateOf(s.model) }
