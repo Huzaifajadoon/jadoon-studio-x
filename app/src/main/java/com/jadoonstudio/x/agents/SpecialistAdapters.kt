@@ -34,48 +34,84 @@ object SpecialistAdapters {
             .replace("\r", "\\r")
             .replace("\t", "\\t")
 
-    /** Runway Gen-3/Gen-4 image-to-video task submission. */
-    fun buildRunwayRequest(apiKey: String, prompt: String, imageUrl: String, durationSec: Int = 5): SpecialistRequest =
-        SpecialistRequest(
-            url = "https://api.dev.runwayml.com/v1/image_to_video",
+        /** Runway image-to-video task submission (supports baseUrl/model overrides). */
+    fun buildRunwayRequest(
+        apiKey: String,
+        prompt: String,
+        imageUrl: String,
+        durationSec: Int = 5,
+        baseUrl: String = "https://api.dev.runwayml.com/v1",
+        model: String = "gen4_turbo"
+    ): SpecialistRequest {
+        val base = baseUrl.trim().trimEnd('/').ifBlank { "https://api.dev.runwayml.com/v1" }
+        val mdl = model.trim().ifBlank { "gen4_turbo" }
+        return SpecialistRequest(
+            url = "$base/image_to_video",
             headers = mapOf(
                 "Authorization" to "Bearer ${apiKey.trim()}",
                 "X-Runway-Version" to "2024-11-06",
                 "Content-Type" to "application/json"
             ),
-            jsonBody = """{"model":"gen4_turbo","promptImage":"${esc(imageUrl)}","promptText":"${esc(prompt)}","duration":${durationSec.coerceIn(5, 10)},"ratio":"720:1280"}"""
+            jsonBody = """{"model":"${esc(mdl)}","promptImage":"${esc(imageUrl)}","promptText":"${esc(prompt)}","duration":${durationSec.coerceIn(5, 10)},"ratio":"720:1280"}"""
         )
+    }
 
-    /** Kling AI text-to-video task submission. */
-    fun buildKlingRequest(apiKey: String, prompt: String, durationSec: Int = 5, aspectRatio: String = "9:16"): SpecialistRequest =
-        SpecialistRequest(
-            url = "https://api.klingai.com/v1/videos/text2video",
+    /** Kling AI text-to-video task submission (supports baseUrl/model overrides). */
+    fun buildKlingRequest(
+        apiKey: String,
+        prompt: String,
+        durationSec: Int = 5,
+        aspectRatio: String = "9:16",
+        baseUrl: String = "https://api.klingai.com/v1",
+        model: String = "kling-v2"
+    ): SpecialistRequest {
+        val base = baseUrl.trim().trimEnd('/').ifBlank { "https://api.klingai.com/v1" }
+        val mdl = model.trim().ifBlank { "kling-v2" }
+        return SpecialistRequest(
+            url = "$base/videos/text2video",
             headers = mapOf(
                 "Authorization" to "Bearer ${apiKey.trim()}",
                 "Content-Type" to "application/json"
             ),
-            jsonBody = """{"model_name":"kling-v1-6","prompt":"${esc(prompt)}","duration":"${durationSec.coerceIn(5, 10)}","aspect_ratio":"${esc(aspectRatio)}"}"""
+            jsonBody = """{"model_name":"${esc(mdl)}","prompt":"${esc(prompt)}","duration":"${durationSec.coerceIn(5, 10)}","aspect_ratio":"${esc(aspectRatio)}"}"""
         )
+    }
 
     /** ElevenLabs text-to-speech synthesis (returns raw MP3 audio bytes). */
-    fun buildElevenLabsRequest(apiKey: String, voiceId: String, text: String, modelId: String = "eleven_multilingual_v2"): SpecialistRequest {
+    fun buildElevenLabsRequest(
+        apiKey: String,
+        voiceId: String,
+        text: String,
+        modelId: String = "eleven_multilingual_v2",
+        baseUrl: String = "https://api.elevenlabs.io/v1"
+    ): SpecialistRequest {
         val safeVoice = voiceId.trim().ifBlank { "21m00Tcm4TlvDq8ikWAM" }
+        val base = baseUrl.trim().trimEnd('/').ifBlank { "https://api.elevenlabs.io/v1" }
+        val mdl = modelId.trim().ifBlank { "eleven_multilingual_v2" }
         return SpecialistRequest(
-            url = "https://api.elevenlabs.io/v1/text-to-speech/$safeVoice",
+            url = "$base/text-to-speech/$safeVoice",
             headers = mapOf(
                 "xi-api-key" to apiKey.trim(),
                 "Accept" to "audio/mpeg",
                 "Content-Type" to "application/json"
             ),
-            jsonBody = """{"text":"${esc(text)}","model_id":"${esc(modelId)}"}"""
+            jsonBody = """{"text":"${esc(text)}","model_id":"${esc(mdl)}"}"""
         )
     }
 
-    /** Deepgram Nova-2 transcription from a remote audio URL. */
-    fun buildDeepgramUrlRequest(apiKey: String, audioUrl: String, language: String = ""): SpecialistRequest {
+    /** Deepgram transcription from a remote audio URL (supports baseUrl/model overrides). */
+    fun buildDeepgramUrlRequest(
+        apiKey: String,
+        audioUrl: String,
+        language: String = "",
+        baseUrl: String = "https://api.deepgram.com/v1",
+        model: String = "nova-3"
+    ): SpecialistRequest {
+        val base = baseUrl.trim().trimEnd('/').ifBlank { "https://api.deepgram.com/v1" }
+        val mdl = model.trim().ifBlank { "nova-3" }
         val langParam = if (language.isNotBlank()) "&language=${language.trim()}" else "&detect_language=true"
         return SpecialistRequest(
-            url = "https://api.deepgram.com/v1/listen?model=nova-2&smart_format=true$langParam",
+            url = "$base/listen?model=$mdl&smart_format=true$langParam",
             headers = mapOf(
                 "Authorization" to "Token ${apiKey.trim()}",
                 "Content-Type" to "application/json"
@@ -85,26 +121,39 @@ object SpecialistAdapters {
     }
 
     /** AssemblyAI transcript job submission from a remote audio URL. */
-    fun buildAssemblyAiRequest(apiKey: String, audioUrl: String): SpecialistRequest =
-        SpecialistRequest(
-            url = "https://api.assemblyai.com/v2/transcript",
+    fun buildAssemblyAiRequest(
+        apiKey: String,
+        audioUrl: String,
+        baseUrl: String = "https://api.assemblyai.com/v2"
+    ): SpecialistRequest {
+        val base = baseUrl.trim().trimEnd('/').ifBlank { "https://api.assemblyai.com/v2" }
+        return SpecialistRequest(
+            url = "$base/transcript",
             headers = mapOf(
                 "Authorization" to apiKey.trim(),
                 "Content-Type" to "application/json"
             ),
             jsonBody = """{"audio_url":"${esc(audioUrl)}","speaker_labels":true}"""
         )
+    }
 
     /** Shotstack cloud render job submission. */
-    fun buildShotstackRequest(apiKey: String, timelineJson: String, outputFormat: String = "mp4"): SpecialistRequest =
-        SpecialistRequest(
-            url = "https://api.shotstack.io/edit/v1/render",
+    fun buildShotstackRequest(
+        apiKey: String,
+        timelineJson: String,
+        outputFormat: String = "mp4",
+        baseUrl: String = "https://api.shotstack.io/edit/v1"
+    ): SpecialistRequest {
+        val base = baseUrl.trim().trimEnd('/').ifBlank { "https://api.shotstack.io/edit/v1" }
+        return SpecialistRequest(
+            url = "$base/render",
             headers = mapOf(
                 "x-api-key" to apiKey.trim(),
                 "Content-Type" to "application/json"
             ),
             jsonBody = """{"timeline":$timelineJson,"output":{"format":"${esc(outputFormat)}","resolution":"hd"}}"""
         )
+    }
 
     /** Executes a JSON specialist request off the main thread. */
     fun executeJson(req: SpecialistRequest, timeoutMs: Int = 25_000): SpecialistResult {
