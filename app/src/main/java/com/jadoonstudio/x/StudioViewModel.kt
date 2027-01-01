@@ -143,10 +143,113 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
         notify("Edit discarded")
     }
 
-    /** SEND intent → Scriptwriter draft (plan, still needs approval). */
+        /** SEND intent → Scriptwriter draft (plan, still needs approval). */
     fun shareToScriptwriter(text: String) {
         crew.run("scriptwriter", text)
         notify("Shared text sent to Scriptwriter — review the plan in Agents")
+    }
+
+    fun setChatDraft(text: String) {
+        _chatDraft.value = text
+    }
+
+    fun clearChat() {
+        _chatMessages.value = emptyList()
+    }
+
+    fun sendChat(rawText: String) {
+        val text = rawText.trim()
+        if (text.isEmpty() || _chatBusy.value) return
+        _chatDraft.value = ""
+        val userMsg = ChatMessage(id = "c${++chatSeq}", isUser = true, text = text)
+        _chatMessages.value = _chatMessages.value + userMsg
+        _chatBusy.value = true
+
+        viewModelScope.launch {
+            val preset = Providers.preset(settings.providerId)
+            val key = settings.apiKey()
+            val baseUrl = settings.baseUrl.ifBlank { preset.baseUrl }
+            val model = settings.model.ifBlank { preset.model }
+            val canCallRemote = settings.providerId != "local" &&
+                preset.billingGroup != BillingGroup.VIDEO_AI &&
+                (key.isNotBlank() || !preset.needsKey) &&
+                baseUrl.isNotBlank()
+
+            val turns = buildList {
+                add(ChatTurn("user", ChatAssistant.buildEditorContext(engine.state)))
+                _chatMessages.value.takeLast(10).forEach { m ->
+                    add(ChatTurn(if (m.isUser) "user" else "assistant", m.text))
+                }
+            }
+
+            var replyText = ""
+            var rawCmds: List<String> = emptyList()
+            var sourceLabel = "Offline rules"
+            var fallbackNote: String? = null
+
+            if (canCallRemote) {
+                runCatching {
+                    Providers.chatMessages(
+                        baseUrl = baseUrl,
+                        model = model,
+                        kind = preset.kind,
+                        apiKey = key,
+                        system = ChatAssistant.buildSystemPrompt(),
+                        turns = turns
+                    )
+                }.onSuccess { reply ->
+                    rawCmds = ChatAssistant.extractCommands(reply)
+                    replyText = ChatAssistant.stripCommandBlock(reply)
+                    sourceLabel = preset.label
+                }.onFailure { err ->
+                    fallbackNote = "Provider error: ${SecretRedactor.redact(err.message.orEmpty()).take(100)} — used offline fallback."
+                }
+            }
+
+            if (sourceLabel == "Offline rules") {
+                rawCmds = ChatAssistant.offlineFallback(text, engine.state)
+                replyText = when {
+                    rawCmds.isNotEmpty() -> fallbackNote ?: "Offline match ready to review."
+                    fallbackNote != null -> fallbackNote
+                    else -> "No provider key set. Try a simple edit (e.g. 'make it cinematic', 'split at 5s') or add a provider key in Settings for full chat."
+                }
+            }
+
+            val (allowedCmds, diffSummary) = ChatAssistant.gateCommands(rawCmds, settings.agentAccessMode)
+            val status = if (allowedCmds.isNotEmpty()) ChatBlockStatus.PENDING_APPROVAL else ChatBlockStatus.NONE
+            val botMsg = ChatMessage(
+                id = "c${++chatSeq}",
+                isUser = false,
+                text = replyText.ifBlank { if (allowedCmds.isNotEmpty()) "Here's the edit plan — tap Approve to apply." else "Done." },
+                proposedCommands = allowedCmds,
+                status = status,
+                source = sourceLabel,
+                diffSummary = diffSummary
+            )
+            _chatMessages.value = _chatMessages.value + botMsg
+            _chatBusy.value = false
+        }
+    }
+
+    fun approveChatMessage(id: String) {
+        if (settings.agentAccessMode == AgentAccessMode.READ_ONLY) {
+            notify("Read-Only mode is ON — switch to Ask First or Auto Allow in Settings to apply edits")
+            return
+        }
+        val target = _chatMessages.value.firstOrNull { it.id == id } ?: return
+        if (target.proposedCommands.isEmpty() || target.status != ChatBlockStatus.PENDING_APPROVAL) return
+        val results = executeBatch(target.proposedCommands, "Chat")
+        val okCount = results.count { it.ok }
+        _chatMessages.value = _chatMessages.value.map {
+            if (it.id == id) it.copy(status = ChatBlockStatus.APPLIED) else it
+        }
+        notify("Chat: applied $okCount/${target.proposedCommands.size} command(s) (one undo step)")
+    }
+
+    fun discardChatMessage(id: String) {
+        _chatMessages.value = _chatMessages.value.map {
+            if (it.id == id) it.copy(status = ChatBlockStatus.DISCARDED) else it
+        }
     }
 
     fun refreshProjects() {
