@@ -274,22 +274,27 @@ class ExportManager(
             compEffects.add(FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat()))
         }
         compEffects.add(Presentation.createForWidthAndHeight(outW, outH, Presentation.LAYOUT_SCALE_TO_FIT))
-                val pipLaneCount = if (vids.isEmpty()) 0 else (partitionLanes(vids).size - 1).coerceAtLeast(0)
+                        val allLanes = if (vids.isEmpty()) emptyList() else partitionLanes(vids)
+        val pipLanes = if (allLanes.size > 1) allLanes.drop(1).asReversed() else emptyList()
         val cb = Composition.Builder(sequences)
             .setEffects(Effects(emptyList(), compEffects))
-        if (pipLaneCount > 0) {
+        if (pipLanes.isNotEmpty()) {
             cb.setVideoCompositorSettings(object : VideoCompositorSettings {
                 override fun getOutputSize(inputSizes: List<Size>): Size = Size(outW, outH)
                 override fun getOverlaySettings(inputId: Int, presentationTimeUs: Long): OverlaySettings {
-                    return if (inputId < pipLaneCount) {
-                        StaticOverlaySettings.Builder()
-                            .setScale(0.35f, 0.35f)
-                            .setOverlayFrameAnchor(0f, 0f)
-                            .setBackgroundFrameAnchor(0.55f, 0.55f)
-                            .build()
-                    } else {
-                        StaticOverlaySettings.Builder().build()
-                    }
+                    val lane = pipLanes.getOrNull(inputId) ?: return StaticOverlaySettings.Builder().build()
+                    val ms = presentationTimeUs / 1000L
+                    val active = lane.firstOrNull { ms >= it.startMs && ms < it.endMs }
+                        ?: return StaticOverlaySettings.Builder().setAlphaScale(0f).build()
+                    val xf = com.jadoonstudio.x.core.interpolate(active, ((ms - active.startMs).coerceAtLeast(0L)) / 1000f)
+                    val sc = xf.scale.coerceIn(0.05f, 4f)
+                    return StaticOverlaySettings.Builder()
+                        .setAlphaScale(xf.opacity.coerceIn(0f, 1f))
+                        .setScale(sc, sc)
+                        .setOverlayFrameAnchor(0f, 0f)
+                        .setBackgroundFrameAnchor((xf.x * 2f).coerceIn(-1f, 1f), (-xf.y * 2f).coerceIn(-1f, 1f))
+                        .setRotationDegrees(-xf.rotation)
+                        .build()
                 }
             })
         }
