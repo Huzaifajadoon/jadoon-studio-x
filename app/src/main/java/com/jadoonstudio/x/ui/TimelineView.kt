@@ -366,7 +366,8 @@ private fun ClipBlock(
                         }
                     }
             )
-        }        if (clip.kfs.isNotEmpty()) {
+        }       
+        if (clip.kfs.isNotEmpty()) {
             val clipWdp = (clip.durationMs * pxPerMs / density).coerceAtLeast(14f)
             clip.kfs.forEach { kf ->
                 val xDp = ((kf.timeSec * 1000f * pxPerMs / density) - 3.5f).coerceIn(0f, (clipWdp - 7f).coerceAtLeast(0f))
