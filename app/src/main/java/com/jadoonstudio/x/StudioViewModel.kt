@@ -76,12 +76,21 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
     private val _projectList = MutableStateFlow(projectStore.list())
     val projectList: StateFlow<List<ProjectStore.Entry>> = _projectList
 
-    /** NL plan awaiting approval (substantial multi-command edits). */
+        /** NL plan awaiting approval (substantial multi-command edits). */
     private val _nlPlan = MutableStateFlow<List<String>?>(null)
     val nlPlan: StateFlow<List<String>?> = _nlPlan
 
-    val exportState: StateFlow<ExportManager.State> = exporter.state
+    /** Standalone Chat state (completely separate from Crew/Agents). */
+    private val _chatMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
+    val chatMessages: StateFlow<List<ChatMessage>> = _chatMessages
+    private val _chatBusy = MutableStateFlow(false)
+    val chatBusy: StateFlow<Boolean> = _chatBusy
+    private val _chatDraft = MutableStateFlow("")
+    val chatDraft: StateFlow<String> = _chatDraft
+    private var chatSeq = 0
 
+    val exportState: StateFlow<ExportManager.State> = exporter.state
+    
     private val externalBridge: (String) -> Unit = { raw ->
         val lines = raw.lines().filter { it.isNotBlank() }
         val results = if (lines.size > 1) engine.executeBatch(lines, "external") else listOf(engine.execute(raw))
