@@ -107,13 +107,13 @@ object FrameGrab {
     }
 
     private fun applySpatialFx(src: Bitmap, clip: com.jadoonstudio.x.core.Clip): Bitmap {
-        val hasBlur = clip.blur > 0.5f
+        val hasBlur = clip.blur > 0.05f
         val hasSharpen = clip.sharpen > 0.5f
         val hasVignette = clip.vignette > 0.5f
         val hasGrain = clip.grain > 0.5f
-        val hasChroma = clip.chromaColorHex.isNotBlank() && clip.chromaStrength > 0.01f
+        val hasChroma = clip.chromaEnabled
         val mode = clip.blendMode.lowercase().trim()
-        val hasBlend = mode.isNotBlank() && mode != "normal" && mode != "none"
+        val hasBlend = mode.isNotBlank() && mode != "normal" && mode != "none" && mode != "source-over"
         if (!hasBlur && !hasSharpen && !hasVignette && !hasGrain && !hasChroma && !hasBlend) return src
 
         var work = if (src.config == Bitmap.Config.ARGB_8888 && src.isMutable) src else src.copy(Bitmap.Config.ARGB_8888, true)
@@ -121,7 +121,7 @@ object FrameGrab {
         val h = work.height
 
         if (hasBlur) {
-            val div = (1f + (clip.blur / 100f) * 14f).coerceIn(1.5f, 16f)
+            val div = (1f + (clip.blur / 20f) * 14f).coerceIn(1.5f, 16f)
             val bw = (w / div).roundToInt().coerceAtLeast(2)
             val bh = (h / div).roundToInt().coerceAtLeast(2)
             val small = Bitmap.createScaledBitmap(work, bw, bh, true)
@@ -163,11 +163,12 @@ object FrameGrab {
         if (hasChroma || hasBlend || hasVignette || hasGrain) {
             val px = IntArray(w * h)
             work.getPixels(px, 0, w, 0, 0, w, h)
-            val keyColor = if (hasChroma) runCatching { Color.parseColor(clip.chromaColorHex) }.getOrDefault(Color.GREEN) else 0
+            val keyColor = if (hasChroma) runCatching { Color.parseColor(clip.chromaHex.ifBlank { "#00FF00" }) }.getOrDefault(Color.GREEN) else 0
             val kr = Color.red(keyColor) / 255f
             val kg = Color.green(keyColor) / 255f
             val kb = Color.blue(keyColor) / 255f
-            val thr = (clip.chromaStrength.coerceIn(0f, 1f) * 0.65f + 0.08f)
+            val thr = (clip.chromaTolerance.coerceIn(1f, 100f) / 100f) * 0.8f
+            val feather = (clip.chromaFeather.coerceIn(0f, 50f) / 100f).coerceAtLeast(0.01f)
             val vig = (clip.vignette / 100f).coerceIn(0f, 1f)
             val grn = (clip.grain / 100f).coerceIn(0f, 1f) * 28f
             val invW = 1f / w.coerceAtLeast(1)
@@ -188,8 +189,9 @@ object FrameGrab {
                         val dg = g - kg
                         val db = b - kb
                         val dist = kotlin.math.sqrt(dr * dr + dg * dg + db * db)
-                        if (dist < thr) {
-                            a = ((dist / thr) * a).roundToInt().coerceIn(0, 255)
+                        if (dist < thr + feather) {
+                            val k = ((dist - thr) / feather).coerceIn(0f, 1f)
+                            a = (k * a).roundToInt().coerceIn(0, 255)
                         }
                     }
 
