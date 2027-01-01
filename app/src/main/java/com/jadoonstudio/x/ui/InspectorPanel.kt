@@ -325,7 +325,6 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             Catalogs.TRANSITIONS.map { tr -> Triple(tr.id, tr.label, clip.transitionOut == tr.id) }
                         }
                     ) { vm.execute("clip.transition id=$id out=$it") }
-                    }
                     CommandSlider(vm, "Transition Duration", clip.transitionDurMs.toFloat(), 100f..3000f, { "${it.toInt()}ms" }) {
                         "clip.transition id=$id dur=${it.toInt()}"
                     }
