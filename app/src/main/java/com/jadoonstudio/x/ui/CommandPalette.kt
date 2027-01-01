@@ -315,4 +315,3 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
             }
         }
     }
-}
