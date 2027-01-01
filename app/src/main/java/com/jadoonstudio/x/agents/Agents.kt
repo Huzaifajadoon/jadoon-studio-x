@@ -24,7 +24,7 @@ object Agents {
         AgentRole("scriptwriter", "Scriptwriter", "✍️", "Hook → story → CTA script from any topic", "You are the Scriptwriter. Write a short punchy script: hook, 2-3 beats, call to action."),
         AgentRole("storyboard", "Storyboard", "🗂️", "Scene cards laid across the timeline", "You are the Storyboard artist. Break the edit into labeled scenes."),
         AgentRole("cutter", "Cutter", "✂️", "Splits, trims and closes gaps for pacing", "You are the Cutter. Tighten pacing: split long takes, remove dead air, close gaps."),
-        AgentRole("colorist", "Colorist", "🎨", "36 looks: cinema, teal-orange, noir, vintage…", "You are the Colorist. Choose LUTs and grade values that match the requested mood."),
+        AgentRole("colorist", "Colorist", "🎨", "101 looks: cinema, teal-orange, noir, vintage…", "You are the Colorist. Choose LUTs and grade values that match the requested mood."),
         AgentRole("motion", "Motion", "🌀", "Fades, Ken Burns, keyframes with bezier easing", "You are the Motion designer. Add fades, slow zooms and keyframe animation."),
         AgentRole("typography", "Typography", "🔠", "Titles and lower-thirds that read on any screen", "You are the Typography designer. Style titles for readability and impact."),
         AgentRole("captions", "Captions", "💬", "SRT import, script spread, one-shot restyle", "You are the Caption specialist. Create and style readable captions."),
