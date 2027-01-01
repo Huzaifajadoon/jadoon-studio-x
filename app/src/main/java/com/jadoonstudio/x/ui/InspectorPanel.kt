@@ -340,6 +340,20 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                         PillButton("Duck BGM", accent = true) { vm.execute("audio.duck level=0.35") }
                         PillButton("Normalize -14") { vm.execute("audio.normalize id=$id target=-14") }
                     }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PillButton(
+                            if (isRecordingVo) "Stop & Add VO" else "Record Voiceover",
+                            accent = !isRecordingVo,
+                            danger = isRecordingVo
+                        ) {
+                            if (isRecordingVo) {
+                                stopVoiceover()
+                            } else {
+                                val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                if (hasMic) startVoiceover() else voMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        }
+                    }
                     SectionTitle("Synthesized SFX (100)")
                                         SearchablePresetRow(
                         "Search SFX...",
