@@ -465,6 +465,11 @@ private fun ClipVisualStrip(clip: Clip, color: Color) {
 }
 
 private fun decodeAudioPeaks(ctx: android.content.Context, uriStr: String, offsetMs: Long, durMs: Long, buckets: Int): List<Float> {
+        val cacheFile = java.io.File(ctx.cacheDir, "wave_${(uriStr + "|" + offsetMs + "|" + durMs + "|" + buckets).hashCode()}.txt")
+    if (cacheFile.exists()) {
+        val cached = runCatching { cacheFile.readText().split(",").mapNotNull { it.toFloatOrNull() } }.getOrNull()
+        if (!cached.isNullOrEmpty()) return cached
+    }
     val ext = MediaExtractor()
     var codec: MediaCodec? = null
     return try {
@@ -526,7 +531,9 @@ private fun decodeAudioPeaks(ctx: android.content.Context, uriStr: String, offse
                 if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true
             }
         }
-        peaks.toList()
+        val out = peaks.toList()
+        runCatching { cacheFile.writeText(out.joinToString(",") { "%.3f".format(it) }) }
+        out
     } catch (_: Throwable) {
         emptyList()
     } finally {
