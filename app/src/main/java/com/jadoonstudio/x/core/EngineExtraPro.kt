@@ -79,7 +79,8 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
             val c = needClip(p)
             val at = p.l("at", state.playheadMs)
             if (at <= c.startMs + 40 || at >= c.endMs - 40) return err("playhead must be inside clip")
-            mutateClip(c.id) { it.copy(durationMs = at - it.startMs) }
+                        val (leftKfs, _) = splitKeyframes(c, (at - c.startMs) / 1000f)
+            durationMs = at - it.startMs, kfs = leftKfs) }
             return ok("Trimmed right at ${at}ms")
         }
         "clip.reset" -> {
