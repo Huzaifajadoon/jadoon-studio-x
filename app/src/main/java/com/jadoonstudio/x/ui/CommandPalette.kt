@@ -79,7 +79,7 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
     var tabIdx by remember { mutableIntStateOf(0) }
     val state by vm.editorState.collectAsState()
     val focus = remember { FocusRequester() }
-    val results = remember(query) { CommandRegistry.search(query) }
+    val results = remember(query) { CommandRegistry.search(query).filterNot { it.id.startsWith("agent.") } }
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(query) { selected = 0 }
         val context = LocalContext.current
