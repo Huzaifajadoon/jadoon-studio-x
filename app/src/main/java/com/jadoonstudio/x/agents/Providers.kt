@@ -30,6 +30,7 @@ data class ProviderPreset(
  */
 object Providers {
     val presets: List<ProviderPreset> = listOf(
+        
         // === FREE / NO KEY / LOCAL (Unlimited, private, offline-first) ===
         ProviderPreset("local", "Jadoon Local (Built-in)", "", "", ProviderKind.OPENAI, BillingGroup.FREE, "Unlimited offline", "", "14 deterministic local agent brains + offline NL engine", needsKey = false),
         ProviderPreset("ollama", "Ollama Local", "http://127.0.0.1:11434/v1", "llama3.2", ProviderKind.OPENAI, BillingGroup.FREE, "Unlimited local", "https://ollama.com/download", "Self-hosted open-weight models on your PC/LAN", needsKey = false),
@@ -84,14 +85,14 @@ object Providers {
         ProviderPreset("snowflake", "Snowflake Cortex AI", "", "llama3.3-70b", ProviderKind.OPENAI, BillingGroup.PAID, "Enterprise", "https://app.snowflake.com/", "Snowflake Cortex endpoint"),
         ProviderPreset("replicate", "Replicate", "https://api.replicate.com/v1", "meta/meta-llama-3-70b-instruct", ProviderKind.OPENAI, BillingGroup.PAID, "Pay-per-run", "https://replicate.com/account/api-tokens", "Hosted open video & LLM models"),
 
-        // === VIDEO & AUDIO SPECIALIST APIs (Key Vault Ready) ===
-        ProviderPreset("twelvelabs", "TwelveLabs (Video AI)", "https://api.twelvelabs.io/v1.3", "marengo3.0", ProviderKind.OPENAI, BillingGroup.VIDEO_AI, "600 min free", "https://playground.twelvelabs.io/", "Video-native moment search (Marengo) & analysis (Pegasus)"),
-        ProviderPreset("shotstack", "Shotstack (Cloud Render)", "https://api.shotstack.io/edit/v1", "render", ProviderKind.OPENAI, BillingGroup.VIDEO_AI, "10 min free", "https://dashboard.shotstack.io/", "JSON timeline rendering + AI captions & voiceover"),
-        ProviderPreset("assemblyai", "AssemblyAI (ASR/Captions)", "https://api.assemblyai.com/v2", "universal-2", ProviderKind.OPENAI, BillingGroup.VIDEO_AI, "Free starter credit", "https://www.assemblyai.com/dashboard/", "Accurate speech-to-text, diarization & chapter markers"),
-        ProviderPreset("deepgram", "Deepgram (Fast ASR)", "https://api.deepgram.com/v1", "nova-3", ProviderKind.OPENAI, BillingGroup.VIDEO_AI, "Free credit", "https://console.deepgram.com/", "Real-time low-latency captions & transcripts"),
-        ProviderPreset("elevenlabs", "ElevenLabs (Voice & SFX)", "https://api.elevenlabs.io/v1", "eleven_multilingual_v2", ProviderKind.OPENAI, BillingGroup.VIDEO_AI, "Free monthly tier", "https://elevenlabs.io/app/settings/api-keys", "Studio AI voiceovers, dubbing & sound effects"),
-        ProviderPreset("runway", "Runway (Gen Video VFX)", "https://api.dev.runwayml.com/v1", "gen4_turbo", ProviderKind.OPENAI, BillingGroup.VIDEO_AI, "Paid API", "https://dev.runwayml.com/", "AI B-roll generation, inpainting & video extensions"),
-        ProviderPreset("kling", "Kling AI (Gen Video)", "https://api.klingai.com/v1", "kling-v2", ProviderKind.OPENAI, BillingGroup.VIDEO_AI, "Paid / trial", "https://klingai.com/", "High-motion text/image-to-video generation")
+        // === VIDEO & AUDIO SPECIALIST APIs (Key Vault Ready — limits may change) ===
+        ProviderPreset("twelvelabs", "TwelveLabs (Video AI)", "https://api.twelvelabs.io/v1.3", "marengo3.0", ProviderKind.OPENAI, BillingGroup.VIDEO_AI, "Limits vary", "https://playground.twelvelabs.io/", "Video-native moment search (Marengo) & analysis (Pegasus)"),
+        ProviderPreset("shotstack", "Shotstack (Cloud Render)", "https://api.shotstack.io/edit/v1", "render", ProviderKind.OPENAI, BillingGroup.VIDEO_AI, "Limits vary", "https://dashboard.shotstack.io/", "JSON timeline rendering + AI captions & voiceover"),
+        ProviderPreset("assemblyai", "AssemblyAI (ASR/Captions)", "https://api.assemblyai.com/v2", "universal-2", ProviderKind.OPENAI, BillingGroup.VIDEO_AI, "Limits vary", "https://www.assemblyai.com/dashboard/", "Accurate speech-to-text, diarization & chapter markers"),
+        ProviderPreset("deepgram", "Deepgram (Fast ASR)", "https://api.deepgram.com/v1", "nova-3", ProviderKind.OPENAI, BillingGroup.VIDEO_AI, "Limits vary", "https://console.deepgram.com/", "Real-time low-latency captions & transcripts"),
+        ProviderPreset("elevenlabs", "ElevenLabs (Voice & SFX)", "https://api.elevenlabs.io/v1", "eleven_multilingual_v2", ProviderKind.OPENAI, BillingGroup.VIDEO_AI, "Limits vary", "https://elevenlabs.io/app/settings/api-keys", "Studio AI voiceovers, dubbing & sound effects"),
+        ProviderPreset("runway", "Runway (Gen Video VFX)", "https://api.dev.runwayml.com/v1", "gen4_turbo", ProviderKind.OPENAI, BillingGroup.VIDEO_AI, "Limits vary", "https://dev.runwayml.com/", "AI B-roll generation, inpainting & video extensions"),
+        ProviderPreset("kling", "Kling AI (Gen Video)", "https://api.klingai.com/v1", "kling-v2", ProviderKind.OPENAI, BillingGroup.VIDEO_AI, "Limits vary", "https://klingai.com/", "High-motion text/image-to-video generation")
     )
 
     fun byGroup(group: BillingGroup?): List<ProviderPreset> =
