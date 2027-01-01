@@ -116,13 +116,18 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
             }
             return ok("Extracted audio to $audioTrack")
         }
-        "clip.group" -> {
+                "clip.group" -> {
             val c = needClip(p)
+            if (isLocked(c)) return err("track '${c.trackId}' is locked")
+            val all = p.b("all", false)
             val tag = p.str("tag", p.positional.ifBlank { "grp-${c.trackId}" })
             mutate { pr ->
-                pr.copy(clips = pr.clips.map { if (it.trackId == c.trackId) it.copy(groupId = tag) else it })
+                pr.copy(clips = pr.clips.map { clip ->
+                    val hit = if (all) clip.trackId == c.trackId else clip === c
+                    if (hit) clip.copy(groupId = tag) else clip
+                })
             }
-            return ok("Grouped track ${c.trackId} as '$tag'")
+            return ok(if (all) "Grouped track ${c.trackId} as '$tag'" else "Grouped '${c.name}' as '$tag'")
         }
         "clip.ungroup" -> {
             val c = needClip(p)
