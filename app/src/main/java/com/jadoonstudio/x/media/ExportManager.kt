@@ -18,6 +18,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
+import com.jadoonstudio.x.core.Catalogs
 import com.jadoonstudio.x.core.Clip
 import com.jadoonstudio.x.core.ClipKind
 import com.jadoonstudio.x.core.Project
