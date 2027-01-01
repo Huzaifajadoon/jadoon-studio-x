@@ -46,6 +46,7 @@ import com.jadoonstudio.x.agents.Agents
 import com.jadoonstudio.x.agents.Providers
 import com.jadoonstudio.x.agents.SecretRedactor
 import com.jadoonstudio.x.agents.test
+import com.jadoonstudio.x.core.Catalogs
 import com.jadoonstudio.x.core.CommandRegistry
 import com.jadoonstudio.x.core.Luts
 import kotlinx.coroutines.launch
@@ -215,7 +216,7 @@ model = ""; s.model = ""
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(24, 30, 60).forEach { f ->
+                    Catalogs.FPS_LIST.forEach { f ->
                     XChip("$f fps", fps == f) { fps = f; s.exportFps = f }
                 }
             }
