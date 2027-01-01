@@ -14,7 +14,7 @@ internal fun Engine.extraCmd(verb: String, p: Parsed): CmdResult? {
             if (caps.isEmpty()) return err("no caption clips")
             mutate { pr ->
                 pr.copy(clips = pr.clips.map { c ->
-                    if (c.name.startsWith("Caption")) c.copy(startMs = (c.startMs + delta).coerceAtLeast(0L)) else c
+            if (c.isCaption || c.name.startsWith("Caption")) c.copy(startMs = (c.startMs + delta).coerceAtLeast(0L)) else c
                 })
             }
             return ok("Shifted ${caps.size} captions by ${delta}ms")
