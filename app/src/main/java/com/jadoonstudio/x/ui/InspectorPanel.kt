@@ -213,11 +213,12 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             }
                         )
                         SectionTitle("Font (${Catalogs.FONTS.size})")
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                        Catalogs.FONTS.forEach { f ->
-                                XChip(f, clip.fontFamily.equals(f, ignoreCase = true)) { vm.execute("clip.text id=$id font=\"$f\"") }
+                            SearchablePresetRow(
+                            "Search fonts...",
+                            remember(Catalogs.FONTS, clip.fontFamily) {
+                                Catalogs.FONTS.map { f -> Triple(f, f, clip.fontFamily.equals(f, ignoreCase = true)) }
                             }
-                        }
+                        ) { vm.execute("clip.text id=$id font=\"$it\"") }
                         CommandSlider(vm, "Size", clip.fontSizeSp, 8f..140f, { "${it.toInt()}sp" }) { "clip.text id=$id size=${it.toInt()}" }
                         CommandSlider(vm, "Glow", clip.glowBlur, 0f..60f, { "${it.toInt()}px" }) { "clip.text id=$id glow=${it.toInt()}" }
                         CommandSlider(vm, "Shadow", clip.shadowBlur, 0f..60f, { "${it.toInt()}px" }) { "clip.text id=$id shadow=${it.toInt()}" }
@@ -283,11 +284,12 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                         PillButton("Normalize -14") { vm.execute("audio.normalize id=$id target=-14") }
                     }
                     SectionTitle("Synthesized SFX (100)")
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Catalogs.SFX_PRESETS.forEach { sfx ->
-                            XChip(sfx.label, false) { vm.execute("sfx.add preset=${sfx.id}") }
+                                        SearchablePresetRow(
+                        "Search SFX...",
+                        remember(Catalogs.SFX_PRESETS) {
+                            Catalogs.SFX_PRESETS.map { sfx -> Triple(sfx.id, sfx.label, false) }
                         }
-                    }
+                    ) { vm.execute("sfx.add preset=$it") }
                 }
 
                 5 -> { // Motion, Anim & Transitions
@@ -310,18 +312,19 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                         }
                     }
                     SectionTitle("Entry Transition (101)")
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Catalogs.TRANSITIONS.forEach { tr ->
-                            XChip(tr.label, clip.transitionIn == tr.id) { vm.execute("clip.transition id=$id in=${tr.id}") }
+                                        SearchablePresetRow(
+                        "Search entry transitions...",
+                        remember(Catalogs.TRANSITIONS, clip.transitionIn) {
+                            Catalogs.TRANSITIONS.map { tr -> Triple(tr.id, tr.label, clip.transitionIn == tr.id) }
                         }
-                    }
+                    ) { vm.execute("clip.transition id=$id in=$it") }
                     SectionTitle("Exit Transition (101)")
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Catalogs.TRANSITIONS.forEach { tr ->
-                            XChip(tr.label, clip.transitionOut == tr.id) {
-                                vm.execute("clip.transition id=$id out=${tr.id}")
-                            }
+                                        SearchablePresetRow(
+                        "Search exit transitions...",
+                        remember(Catalogs.TRANSITIONS, clip.transitionOut) {
+                            Catalogs.TRANSITIONS.map { tr -> Triple(tr.id, tr.label, clip.transitionOut == tr.id) }
                         }
+                    ) { vm.execute("clip.transition id=$id out=$it") }
                     }
                     CommandSlider(vm, "Transition Duration", clip.transitionDurMs.toFloat(), 100f..3000f, { "${it.toInt()}ms" }) {
                         "clip.transition id=$id dur=${it.toInt()}"
