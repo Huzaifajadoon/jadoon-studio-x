@@ -21,6 +21,37 @@ object LutBitmap {
 
     const val SIZE = 32
 
+    
+    private val customCubes = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, FloatArray>>()
+
+    fun loadCubeFile(key: String, file: java.io.File): Boolean = runCatching {
+        var n = 0
+        val vals = ArrayList<Float>(32 * 32 * 32 * 3)
+        file.forEachLine { raw ->
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) return@forEachLine
+            if (line.startsWith("LUT_3D_SIZE")) {
+                n = line.split(Regex("\\s+")).getOrNull(1)?.toIntOrNull() ?: 0
+                return@forEachLine
+            }
+            if (line[0].isDigit() || line[0] == '-' || line[0] == '.') {
+                val p = line.split(Regex("\\s+"))
+                if (p.size >= 3) {
+                    val r = p[0].toFloatOrNull()
+                    val g = p[1].toFloatOrNull()
+                    val b = p[2].toFloatOrNull()
+                    if (r != null && g != null && b != null) {
+                        vals.add(r); vals.add(g); vals.add(b)
+                    }
+                }
+            }
+        }
+        if (n < 2 || vals.size < n * n * n * 3) return@runCatching false
+        customCubes[key] = n to vals.toFloatArray()
+        synchronized(cache) { cache.clear() }
+        true
+    }.getOrDefault(false)
+
     fun isIdentity(
         lut: String,
         brightness: Float,
