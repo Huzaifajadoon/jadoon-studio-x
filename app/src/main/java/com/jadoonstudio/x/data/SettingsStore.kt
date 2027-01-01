@@ -18,13 +18,25 @@ class SettingsStore(context: Context) {
         get() = prefs.getString("provider", "local") ?: "local"
         set(v) { prefs.edit().putString("provider", v).apply() }
 
-    var baseUrl: String
-        get() = prefs.getString("baseUrl", "") ?: ""
-        set(v) { prefs.edit().putString("baseUrl", v).apply() }
+        var baseUrl: String
+        get() = prefs.getString("baseUrl_${providerId}", null)
+            ?: prefs.getString("baseUrl", "") ?: ""
+        set(v) {
+            prefs.edit()
+                .putString("baseUrl_${providerId}", v)
+                .putString("baseUrl", v)
+                .apply()
+        }
 
     var model: String
-        get() = prefs.getString("model", "") ?: ""
-        set(v) { prefs.edit().putString("model", v).apply() }
+        get() = prefs.getString("model_${providerId}", null)
+            ?: prefs.getString("model", "") ?: ""
+        set(v) {
+            prefs.edit()
+                .putString("model_${providerId}", v)
+                .putString("model", v)
+                .apply()
+        }
 
     var aiTranslate: Boolean
         get() = prefs.getBoolean("aiTranslate", true)
