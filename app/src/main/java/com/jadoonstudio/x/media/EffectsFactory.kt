@@ -15,6 +15,7 @@ import androidx.media3.effect.Presentation
 import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.effect.SingleColorLut
 import com.jadoonstudio.x.core.Clip
+import com.jadoonstudio.x.core.Catalogs
 import com.jadoonstudio.x.core.ClipKind
 import com.jadoonstudio.x.core.Project
 import com.jadoonstudio.x.core.interpolate
@@ -139,16 +140,21 @@ object EffectsFactory {
             val tDur = clip.transitionDurMs.coerceIn(50L, (clip.durationMs / 2L).coerceAtLeast(50L)).toFloat()
 
             // Transition IN
-            val tIn = clip.transitionIn.lowercase()
+                        val tIn = clip.transitionIn.lowercase()
             if (tIn != "none" && localMs < tDur) {
                 val p = (localMs / tDur).coerceIn(0f, 1f)
-                when (tIn) {
-                    "fade", "dissolve" -> alpha *= p
-                    "zoom", "pop" -> { alpha *= p; scaleMul *= 0.6f + 0.4f * p }
-                    "slide-left" -> { alpha *= p; dx += (1f - p) * 0.25f }
-                    "slide-right" -> { alpha *= p; dx -= (1f - p) * 0.25f }
-                    "slide-up" -> { alpha *= p; dy += (1f - p) * 0.25f }
-                    "slide-down" -> { alpha *= p; dy -= (1f - p) * 0.25f }
+                val baseIn = Catalogs.findTransition(tIn)?.base ?: tIn
+                when (baseIn) {
+                    "cut" -> {}
+                    "fade", "dissolve", "blur", "flash" -> alpha *= p
+                    "zoom", "zoom in", "pop", "iris" -> { alpha *= p; scaleMul *= 0.6f + 0.4f * p }
+                    "zoom out" -> { alpha *= p; scaleMul *= 1.4f - 0.4f * p }
+                    "slide-left", "slide l", "wipe l", "push", "whip" -> { alpha *= p; dx += (1f - p) * 0.25f }
+                    "slide-right", "slide r", "wipe r" -> { alpha *= p; dx -= (1f - p) * 0.25f }
+                    "slide-up", "slide u" -> { alpha *= p; dy += (1f - p) * 0.25f }
+                    "slide-down", "slide d" -> { alpha *= p; dy -= (1f - p) * 0.25f }
+                    "spin", "flip x", "flip y" -> { alpha *= p; scaleMul *= 0.5f + 0.5f * p }
+                    "glitch" -> { alpha *= if (p < 0.5f) p * 1.4f else p; dx += if (p < 0.4f) 0.04f else 0f }
                 }
             }
 
@@ -156,13 +162,18 @@ object EffectsFactory {
             val tOut = clip.transitionOut.lowercase()
             if (tOut != "none" && remMs < tDur) {
                 val p = (remMs / tDur).coerceIn(0f, 1f)
-                when (tOut) {
-                    "fade", "dissolve" -> alpha *= p
-                    "zoom", "pop" -> { alpha *= p; scaleMul *= 0.6f + 0.4f * p }
-                    "slide-left" -> { alpha *= p; dx -= (1f - p) * 0.25f }
-                    "slide-right" -> { alpha *= p; dx += (1f - p) * 0.25f }
-                    "slide-up" -> { alpha *= p; dy -= (1f - p) * 0.25f }
-                    "slide-down" -> { alpha *= p; dy += (1f - p) * 0.25f }
+                val baseOut = Catalogs.findTransition(tOut)?.base ?: tOut
+                when (baseOut) {
+                    "cut" -> {}
+                    "fade", "dissolve", "blur", "flash" -> alpha *= p
+                    "zoom", "zoom in", "pop", "iris" -> { alpha *= p; scaleMul *= 0.6f + 0.4f * p }
+                    "zoom out" -> { alpha *= p; scaleMul *= 1.4f - 0.4f * p }
+                    "slide-left", "slide l", "wipe l", "push", "whip" -> { alpha *= p; dx -= (1f - p) * 0.25f }
+                    "slide-right", "slide r", "wipe r" -> { alpha *= p; dx += (1f - p) * 0.25f }
+                    "slide-up", "slide u" -> { alpha *= p; dy -= (1f - p) * 0.25f }
+                    "slide-down", "slide d" -> { alpha *= p; dy += (1f - p) * 0.25f }
+                    "spin", "flip x", "flip y" -> { alpha *= p; scaleMul *= 0.5f + 0.5f * p }
+                    "glitch" -> { alpha *= if (p < 0.5f) p * 1.4f else p; dx -= if (p < 0.4f) 0.04f else 0f }
                 }
             }
 
