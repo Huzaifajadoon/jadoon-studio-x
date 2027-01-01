@@ -76,8 +76,7 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
     val density = LocalDensity.current.density
     val safeModes = remember { listOf("off", "reels", "title", "center") }
     var safeMode by remember { mutableStateOf(vm.settings.safeZoneMode) }
-
-    Box(
+    
             Box(
         modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center
@@ -372,8 +371,10 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
         }
     }
 }
+}
 
-fun parseComposeColor(hex: String, fallback: Color): Color =
+fun parseComposeColor(
+hex: String, fallback: Color): Color =
     if (hex.isBlank()) fallback
     else runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(fallback)
 
@@ -395,5 +396,5 @@ private fun parseBlendMode(mode: String): BlendMode = when (mode.lowercase().tri
     "luminosity" -> BlendMode.Luminosity
     else -> BlendMode.SrcOver
     }
- }
+ 
 
