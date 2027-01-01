@@ -166,6 +166,7 @@ object CommandRegistry {
         CommandSpec("marker.next", "Timeline", "Jump playhead to next marker", "", "marker.next"),
         CommandSpec("marker.prev", "Timeline", "Jump playhead to previous marker", "", "marker.prev"),
         CommandSpec("marker.clear", "Timeline", "Clear all timeline markers", "", "marker.clear"),
+        CommandSpec("marker.delete", "Timeline", "Delete marker at ms or label", "ms= label=", "marker.delete label=\"Drop\""),
         // Transport & View
         CommandSpec("playhead.seek", "Transport", "Seek playhead (ms, 2.5s or 1:02)", "ms=", "playhead.seek ms=1:02"),
         CommandSpec("playhead.nudge", "Transport", "Nudge playhead by delta ms", "ms=", "playhead.nudge ms=-500"),
