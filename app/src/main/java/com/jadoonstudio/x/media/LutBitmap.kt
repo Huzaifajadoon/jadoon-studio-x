@@ -3,6 +3,7 @@ package com.jadoonstudio.x.media
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.jadoonstudio.x.core.Luts
+import com.jadoonstudio.x.core.Catalogs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -91,6 +92,71 @@ object LutBitmap {
                 gg = (gg - 0.5f) * 1.22f + 0.5f
                 bb = (bb - 0.5f) * 1.22f + 0.5f
             }
+                    val catalogFx = if (fxPreset.isNotBlank() && fxPreset != "none") Catalogs.findFx(fxPreset) else null
+        if (catalogFx != null) {
+            val k = (catalogFx.level / 5f).coerceIn(0.2f, 1f)
+            when (catalogFx.base) {
+                "glow", "bloom" -> {
+                    rr = rr + (1f - rr) * 0.22f * k
+                    gg = gg + (1f - gg) * 0.20f * k
+                    bb = bb + (1f - bb) * 0.26f * k
+                }
+                "blur", "echo" -> {
+                    rr = rr * (1f - 0.16f * k) + 0.5f * 0.16f * k
+                    gg = gg * (1f - 0.16f * k) + 0.5f * 0.16f * k
+                    bb = bb * (1f - 0.16f * k) + 0.5f * 0.16f * k
+                }
+                "rgb split", "prism" -> {
+                    rr = (rr * (1f + 0.18f * k)).coerceIn(0f, 1f)
+                    bb = (bb * (1f + 0.18f * k) + 0.04f * k).coerceIn(0f, 1f)
+                }
+                "sharpen", "lens" -> {
+                    rr = (rr - 0.5f) * (1f + 0.28f * k) + 0.5f
+                    gg = (gg - 0.5f) * (1f + 0.28f * k) + 0.5f
+                    bb = (bb - 0.5f) * (1f + 0.28f * k) + 0.5f
+                }
+                "grain", "scanline" -> {
+                    val shift = 0.08f * k
+                    rr = (rr + shift * 0.6f).coerceIn(0f, 1f)
+                    gg = (gg + shift * 0.3f).coerceIn(0f, 1f)
+                    bb = (bb - shift * 0.4f).coerceIn(0f, 1f)
+                }
+                "vignette", "crt" -> {
+                    val dim = 1f - 0.18f * k
+                    rr *= dim; gg *= dim * 0.98f; bb *= dim * 1.04f
+                }
+                "invert" -> {
+                    rr = rr * (1f - k) + (1f - rr) * k
+                    gg = gg * (1f - k) + (1f - gg) * k
+                    bb = bb * (1f - k) + (1f - bb) * k
+                }
+                "posterize", "halftone" -> {
+                    val steps = (8f - 5f * k).coerceAtLeast(2f)
+                    rr = (rr * steps).toInt() / steps
+                    gg = (gg * steps).toInt() / steps
+                    bb = (bb * steps).toInt() / steps
+                }
+                "duotone" -> {
+                    val l = 0.2126f * rr + 0.7152f * gg + 0.0722f * bb
+                    rr = rr * (1f - k) + (0.12f + l * 0.85f) * k
+                    gg = gg * (1f - k) + (0.04f + l * 0.55f) * k
+                    bb = bb * (1f - k) + (0.28f + l * 0.72f) * k
+                }
+                "chroma", "pulse" -> {
+                    val l = 0.2126f * rr + 0.7152f * gg + 0.0722f * bb
+                    val boost = 1f + 0.65f * k
+                    rr = l + (rr - l) * boost
+                    gg = l + (gg - l) * boost
+                    bb = l + (bb - l) * boost
+                }
+                "shake", "vhs" -> {
+                    rr = (rr * (1f + 0.10f * k) + 0.03f * k).coerceIn(0f, 1f)
+                    gg = (gg * (1f - 0.04f * k) + 0.04f * k).coerceIn(0f, 1f)
+                    bb = (bb * (1f + 0.12f * k)).coerceIn(0f, 1f)
+                }
+            }
+        }
+        
         }
 
         // 3. Hue rotation (Rodrigues luminance-preserving matrix)
