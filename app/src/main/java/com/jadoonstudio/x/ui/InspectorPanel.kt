@@ -382,4 +382,34 @@ private fun ColorRow(label: String, current: String, onPick: (String) -> Unit) {
         )
     }
 }
+@Composable
+private fun SearchablePresetRow(
+    placeholder: String,
+    items: List<Triple<String, String, Boolean>>,
+    onPick: (String) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(query, items) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) items else items.filter { it.second.lowercase().contains(q) || it.first.lowercase().contains(q) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(placeholder, color = XMuted, fontSize = 12.sp) },
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
+        )
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            filtered.forEach { (id, label, active) ->
+                XChip(label, active) { onPick(id) }
+            }
+        }
+    }
+}
 
