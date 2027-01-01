@@ -72,30 +72,75 @@ class ExportManager(
     private var progressJob: Job? = null
     private var outFile: File? = null
 
-    fun exportVideo(project: Project, height: Int, fps: Int) {
+        fun exportVideo(
+        project: Project,
+        height: Int,
+        fps: Int,
+        customName: String = "",
+        bitrateMbps: Int = 0,
+        rangeStartMs: Long = 0L,
+        rangeEndMs: Long = 0L
+    ) {
         if (state.value is State.Running) { onNote("Export already running"); return }
         if (project.clips.isEmpty()) { state.value = State.Error("Project is empty — import media first"); return }
+        val rStart = rangeStartMs.coerceAtLeast(0L)
+        val rEnd = if (rangeEndMs > rStart) rangeEndMs else 0L
+        val effectiveProject = if (rStart == 0L && rEnd == 0L) project else {
+            val trimmed = project.clips.mapNotNull { c ->
+                val cs = c.startMs
+                val ce = c.endMs
+                val ws = maxOf(cs, rStart)
+                val we = if (rEnd > 0L) minOf(ce, rEnd) else ce
+                if (we <= ws) null else {
+                    val cutStart = ws - cs
+                    c.copy(
+                        startMs = ws - rStart,
+                        durationMs = we - ws,
+                        sourceOffsetMs = c.sourceOffsetMs + (cutStart * c.speed).toLong()
+                    )
+                }
+            }
+            if (trimmed.isEmpty()) {
+                state.value = State.Error("Selected range has no clips")
+                return
+            }
+            project.copy(clips = trimmed)
+        }
         scope.launch(Dispatchers.Main.immediate) {
             state.value = State.Running(0f)
             try {
-                if (project.clips.any { kotlin.math.abs(it.tiltX) > 0.5f || kotlin.math.abs(it.tiltY) > 0.5f }) {
+                if (effectiveProject.clips.any { kotlin.math.abs(it.tiltX) > 0.5f || kotlin.math.abs(it.tiltY) > 0.5f }) {
                     onNote("Note: tiltX/tiltY exports as a 2D skew/foreshorten matrix approximation")
                 }
-                val composition = withContext(Dispatchers.IO) { buildComposition(project, height, fps) }
+                val composition = withContext(Dispatchers.IO) { buildComposition(effectiveProject, height, fps) }
                 val file = File(context.cacheDir, "export_${System.currentTimeMillis()}.mp4")
                 outFile = file
-                val t = Transformer.Builder(context)
+                val tb = Transformer.Builder(context)
                     .setVideoMimeType(MimeTypes.VIDEO_H264)
                     .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                if (bitrateMbps > 0) {
+                    tb.setEncoderFactory(
+                        DefaultEncoderFactory.Builder(context)
+                            .setRequestedVideoEncoderSettings(
+                                VideoEncoderSettings.Builder()
+                                    .setBitrate(bitrateMbps * 1_000_000)
+                                    .build()
+                            )
+                            .build()
+                    )
+                }
+                val t = tb
                     .addListener(object : Transformer.Listener {
                         override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                             scope.launch {
                                 progressJob?.cancel()
                                 try {
-                                    val safeName = project.name.replace(Regex("[^A-Za-z0-9 _-]"), "").ifBlank { "export" }
+                                    val base = customName.ifBlank { project.name }
+                                    val safeName = base.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifBlank { "export" }
                                     val saved = withContext(Dispatchers.IO) {
                                         MediaSaver.saveVideo(context, file, "JadoonX_$safeName.mp4")
                                     }
+
                                     state.value = State.Done(saved.uri.toString(), saved.displayPath)
                                     onNote("Exported ✓ ${saved.displayPath}")
                                 } finally {
