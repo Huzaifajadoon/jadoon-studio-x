@@ -12,8 +12,12 @@ import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Effect
+import androidx.media3.common.OverlaySettings
+import androidx.media3.common.VideoCompositorSettings
+import androidx.media3.common.util.Size
 import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.Presentation
+import androidx.media3.effect.StaticOverlaySettings
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
@@ -225,26 +229,21 @@ class ExportManager(
             videoSeq.addItem(imageItem(SolidBase.file(context, outW, outH, bgHex), dur))
             sequences.add(videoSeq.build())
         } else {
-            val videoLanes = partitionLanes(vids)
-            if (videoLanes.size > 1) {
-                onNote("Note: extra overlapping video lanes export audio only in Media3 1.5.1 (Media3 1.6+ needed for PiP video compositing)")
-            }
-            videoLanes.forEachIndexed { laneIdx, laneClips ->
+                        val videoLanes = partitionLanes(vids)
+            // Register PiP overlay lanes first (drawn on top), base lane last (drawn underneath)
+            videoLanes.asReversed().forEachIndexed { revIdx, laneClips ->
+                val isBase = revIdx == videoLanes.lastIndex
                 val videoSeq = EditedMediaItemSequence.Builder()
                 var cursor = 0L
                 for (v in laneClips) {
                     if (v.startMs > cursor) {
-                        if (laneIdx == 0) {
+                        if (isBase) {
                             videoSeq.addItem(imageItem(SolidBase.file(context, outW, outH, bgHex), v.startMs - cursor))
                         } else {
                             videoSeq.addGap((v.startMs - cursor) * 1000L)
                         }
                     }
-                    val item = if (laneIdx == 0) videoItem(v) else {
-                        val resolved = v.uri?.let { MediaProbe.uri(it) } ?: continue
-                        audioItem(v, resolved)
-                    }
-                    videoSeq.addItem(item)
+                    videoSeq.addItem(videoItem(v))
                     cursor = v.endMs
                 }
                 sequences.add(videoSeq.build())
@@ -275,9 +274,26 @@ class ExportManager(
             compEffects.add(FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat()))
         }
         compEffects.add(Presentation.createForWidthAndHeight(outW, outH, Presentation.LAYOUT_SCALE_TO_FIT))
-        return Composition.Builder(sequences)
+                val pipLaneCount = if (vids.isEmpty()) 0 else (partitionLanes(vids).size - 1).coerceAtLeast(0)
+        val cb = Composition.Builder(sequences)
             .setEffects(Effects(emptyList(), compEffects))
-            .build()
+        if (pipLaneCount > 0) {
+            cb.setVideoCompositorSettings(object : VideoCompositorSettings {
+                override fun getOutputSize(inputSizes: List<Size>): Size = Size(outW, outH)
+                override fun getOverlaySettings(inputId: Int, presentationTimeUs: Long): OverlaySettings {
+                    return if (inputId < pipLaneCount) {
+                        StaticOverlaySettings.Builder()
+                            .setScale(0.35f, 0.35f)
+                            .setOverlayFrameAnchor(0f, 0f)
+                            .setBackgroundFrameAnchor(0.55f, 0.55f)
+                            .build()
+                    } else {
+                        StaticOverlaySettings.Builder().build()
+                    }
+                }
+            })
+        }
+        return cb.build()
     }
 
     private fun resolveAudioUri(c: Clip): Uri? {
