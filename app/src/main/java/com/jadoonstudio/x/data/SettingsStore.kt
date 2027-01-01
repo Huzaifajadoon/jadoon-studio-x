@@ -84,26 +84,30 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean("externalControlEnabled", false)
         set(v) { prefs.edit().putBoolean("externalControlEnabled", v).apply() }
 
-    var rememberKey: Boolean
+        var rememberKey: Boolean
         get() = prefs.getBoolean("rememberKey", false)
         set(v) {
             prefs.edit().putBoolean("rememberKey", v).apply()
-            if (!v) prefs.edit().remove("keyBlob").apply()
+            if (!v) {
+                val ed = prefs.edit().remove("keyBlob")
+                prefs.all.keys.filter { it.startsWith("keyBlob_") }.forEach { ed.remove(it) }
+                ed.apply()
+            }
         }
 
-    fun apiKey(): String {
-        sessionKey?.let { return it }
+    fun apiKey(forProvider: String = providerId): String {
+        sessionKeys[forProvider]?.let { return it }
         if (!rememberKey) return ""
-        val blob = prefs.getString("keyBlob", null) ?: return ""
+        val blob = prefs.getString("keyBlob_$forProvider", null) ?: return ""
         return KeyVault.decrypt(blob) ?: ""
     }
 
-    fun setApiKey(key: String) {
-        sessionKey = key
+    fun setApiKey(key: String, forProvider: String = providerId) {
+        if (key.isBlank()) sessionKeys.remove(forProvider) else sessionKeys[forProvider] = key
         if (rememberKey && key.isNotBlank()) {
-            runCatching { prefs.edit().putString("keyBlob", KeyVault.encrypt(key)).apply() }
-                } else if (!rememberKey) {
-            prefs.edit().remove("keyBlob").apply()
+            runCatching { prefs.edit().putString("keyBlob_$forProvider", KeyVault.encrypt(key)).apply() }
+        } else {
+            prefs.edit().remove("keyBlob_$forProvider").apply()
         }
     }
 
