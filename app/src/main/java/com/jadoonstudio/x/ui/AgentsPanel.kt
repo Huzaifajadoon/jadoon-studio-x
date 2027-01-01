@@ -76,8 +76,9 @@ import kotlinx.coroutines.launch
  *  - API Agents: 55 latest 2026 providers (Free, Free Limit, Paid, Video & Audio AI) + Autonomous Control toggle
  */
 @Composable
+
 fun AgentsPanel(vm: StudioViewModel, onDismiss: () -> Unit) {
-    val tabs = listOf("Commands", "Quick Run", "AI Crew", "API Agents")
+    val tabs = listOf("Chat", "Commands", "Specialists")
     var tab by remember { mutableIntStateOf(0) }
 
     Column(
@@ -87,13 +88,13 @@ fun AgentsPanel(vm: StudioViewModel, onDismiss: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("✦ Jadoon AI", color = XText, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
                 Text(
-                    "${CommandRegistry.specs.size} commands · ${Agents.roles.size} crew · ${Providers.presets.size} providers",
+                    "${CommandRegistry.specs.count { !it.id.startsWith("agent.") }} commands · Chat & Specialists",
                     color = XMuted, fontSize = 11.sp
                 )
             }
             IconAction(Icons.Default.Close, "Close Jadoon AI", onClick = onDismiss)
         }
-                 Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(10.dp))
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -105,10 +106,9 @@ fun AgentsPanel(vm: StudioViewModel, onDismiss: () -> Unit) {
         Spacer(Modifier.height(10.dp))
 
         when (tab) {
-            0 -> CommandsTab(vm)
-            1 -> QuickRunTab(vm)
-            2 -> CrewTab(vm)
-            3 -> ApiAgentsTab(vm)
+            0 -> ChatTab(vm)
+            1 -> CommandsTab(vm)
+            2 -> ApiAgentsTab(vm)
         }
     }
 }
