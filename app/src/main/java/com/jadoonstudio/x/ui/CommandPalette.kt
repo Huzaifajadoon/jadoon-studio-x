@@ -292,18 +292,7 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
             }
         }
         Spacer(Modifier.height(8.dp))
-        if (nlMode) {
-            Button(
-                onClick = { runLine(query) },
-                colors = ButtonDefaults.buttonColors(containerColor = XCyan, contentColor = XBg),
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Translate & preview", fontWeight = FontWeight.SemiBold) }
-            EmptyHint(
-                "Free offline translator: ~60 rules + 40 mood words. No key needed.\n" +
-                    "Multi-step edits show a plan you approve before anything changes.\n\n" +
-                    "Try: \"make this video cinematic\" · \"add warm colors\" · \"speed up this clip\" · " +
-                    "\"make the music quieter\" · \"export in 1080p\" · \"create a dramatic intro\""
-            )
+                if (false) {
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(results, key = { _, s -> s.id }) { i, spec ->
