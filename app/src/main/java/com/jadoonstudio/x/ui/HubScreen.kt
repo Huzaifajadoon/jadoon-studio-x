@@ -68,7 +68,9 @@ fun HubScreen(vm: StudioViewModel, onOpenStudio: () -> Unit, onSettings: () -> U
     val projects by vm.projectList.collectAsState()
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var showUrlDialog by remember { mutableStateOf(false) }
-
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var showBackupPicker by remember { mutableStateOf(false) }
+    var backupTargetId by remember { mutableStateOf<String?>(null) }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -90,8 +92,10 @@ fun HubScreen(vm: StudioViewModel, onOpenStudio: () -> Unit, onSettings: () -> U
         if (uri != null) {
             runCatching {
                 val active = vm.editorState.value.project
-                val target = if (active.clips.isNotEmpty() || projects.isEmpty()) active
-                else vm.projectStore.load(projects.first().id) ?: active
+                val target = backupTargetId?.let { id -> vm.projectStore.load(id) }
+                    ?: if (active.clips.isNotEmpty() || projects.isEmpty()) active
+                    else vm.projectStore.load(projects.first().id) ?: active
+                backupTargetId = null
                 val bytes = ProjectBackup.exportToBytes(target, vm.macroStore.all())
                 context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                     ?: error("Could not open output stream")
@@ -155,9 +159,10 @@ fun HubScreen(vm: StudioViewModel, onOpenStudio: () -> Unit, onSettings: () -> U
         Spacer(Modifier.height(16.dp))
 
         // Primary Create Card
-        GlassCard(
-            modifier = Modifier.clickable { vm.execute("project.new ratio=9:16"); onOpenStudio() }
-        ) {
+                GlassCard(
+            modifier = Modifier.clickable { showCreateDialog = true }
+            )
+        {
             Column(
                 Modifier.fillMaxWidth().padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
