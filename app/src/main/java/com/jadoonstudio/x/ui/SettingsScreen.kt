@@ -245,7 +245,7 @@ fun SettingsScreen(vm: StudioViewModel, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (testing) "Testing…" else "Test connection", fontWeight = FontWeight.SemiBold) }
             } else {
-                EmptyHint("Jadoon Local is selected: all 14 agents run on free deterministic local brains and the offline natural-language translator. No key, no network, no login.")
+                    EmptyHint("Offline mode is selected: built-in rules handle simple edits with no key, no network, and no login. Select a provider above for full Chat.")
             }
 
                         SectionTitle("Remote provider presets (optional)")
