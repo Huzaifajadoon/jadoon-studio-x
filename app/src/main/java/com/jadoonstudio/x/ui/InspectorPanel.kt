@@ -172,7 +172,7 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                     SectionTitle("FX Presets (100)")
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         XChip("None", clip.fxPreset == "none") { vm.execute("clip.fx id=$id preset=none") }
-                        Catalogs.FX_PRESETS.take(30).forEach { fx ->
+                            Catalogs.FX_PRESETS.forEach { fx ->
                             XChip(fx.label, clip.fxPreset == fx.id) { vm.execute("clip.fx id=$id preset=${fx.id}") }
                         }
                     }
@@ -204,7 +204,7 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                         )
                         SectionTitle("Font (${Catalogs.FONTS.size})")
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Catalogs.FONTS.take(24).forEach { f ->
+                                                        Catalogs.FONTS.forEach { f ->
                                 XChip(f, clip.fontFamily.equals(f, ignoreCase = true)) { vm.execute("clip.text id=$id font=\"$f\"") }
                             }
                         }
@@ -274,7 +274,7 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                     }
                     SectionTitle("Synthesized SFX (100)")
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Catalogs.SFX_PRESETS.take(25).forEach { sfx ->
+                                                Catalogs.SFX_PRESETS.forEach { sfx ->
                             XChip(sfx.label, false) { vm.execute("sfx.add preset=${sfx.id}") }
                         }
                     }
@@ -301,7 +301,7 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                     }
                     SectionTitle("Entry Transition (101)")
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Catalogs.TRANSITIONS.take(25).forEach { tr ->
+                                                Catalogs.TRANSITIONS.forEach { tr ->
                             XChip(tr.label, clip.transitionIn == tr.id) { vm.execute("clip.transition id=$id in=${tr.id}") }
                         }
                     }
