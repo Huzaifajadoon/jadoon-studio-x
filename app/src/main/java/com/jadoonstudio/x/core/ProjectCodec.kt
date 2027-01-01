@@ -145,6 +145,7 @@ object ProjectCodec {
 
         // Grouping & keyframes
         put("groupId", c.groupId ?: JSONObject.NULL)
+        put("isCaption", c.isCaption)
         put("kfCurve", JSONArray(c.kfCurve))
         put("kfs", JSONArray().apply {
             c.kfs.forEach { k ->
