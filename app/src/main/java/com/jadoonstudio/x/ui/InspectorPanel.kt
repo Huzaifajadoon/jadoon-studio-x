@@ -170,13 +170,14 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                     CommandSlider(vm, "Vignette", clip.vignette, 0f..100f, { "${it.toInt()}%" }) { "clip.vfx id=$id vignette=$it" }
                     CommandSlider(vm, "Sharpen", clip.sharpen, 0f..100f, { "${it.toInt()}%" }) { "clip.vfx id=$id sharpen=$it" }
                     CommandSlider(vm, "Grain", clip.grain, 0f..100f, { "${it.toInt()}%" }) { "clip.vfx id=$id grain=$it" }
-                    SectionTitle("FX Presets (100)")
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        XChip("None", clip.fxPreset == "none") { vm.execute("clip.fx id=$id preset=none") }
-                            Catalogs.FX_PRESETS.forEach { fx ->
-                            XChip(fx.label, clip.fxPreset == fx.id) { vm.execute("clip.fx id=$id preset=${fx.id}") }
-                        }
-                    }
+                                        SectionTitle("FX Presets (${Catalogs.FX_PRESETS.size})")
+                    SearchablePresetRow(
+                        placeholder = "Search FX…",
+                        items = listOf(Triple("none", "None", clip.fxPreset == "none")) +
+                            Catalogs.FX_PRESETS.map { Triple(it.id, it.label, clip.fxPreset == it.id) },
+                        onPick = { presetId -> vm.execute("clip.fx id=$id preset=$presetId") }
+                    )
+
                     SectionTitle("Chroma Key (Green Screen)")
                     XChip(if (clip.chromaEnabled) "Chroma ON" else "Chroma OFF", clip.chromaEnabled) {
                         vm.execute("clip.chroma id=$id on=${!clip.chromaEnabled}")
