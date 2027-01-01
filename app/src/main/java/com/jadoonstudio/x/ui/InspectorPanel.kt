@@ -242,7 +242,6 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                         }
                     }
                     PillButton("Import .cube LUT") { lutPicker.launch(arrayOf("*/*")) }
-                    )
                     CommandSlider(vm, "Brightness", clip.brightness, 0.2f..2.5f) { "clip.color id=$id brightness=$it" }
                     CommandSlider(vm, "Contrast", clip.contrast, 0.2f..2.5f) { "clip.color id=$id contrast=$it" }
                     CommandSlider(vm, "Saturation", clip.saturation, 0f..3f) { "clip.color id=$id saturation=$it" }
