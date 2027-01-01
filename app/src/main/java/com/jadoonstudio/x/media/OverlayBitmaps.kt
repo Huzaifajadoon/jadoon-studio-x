@@ -323,14 +323,19 @@ object OverlayBitmaps {
                 maskFilter = BlurMaskFilter(featherPx.coerceIn(0.5f, 40f), BlurMaskFilter.Blur.NORMAL)
             }
         }
-        val inset = featherPx.coerceAtMost(min(w, h) * 0.2f)
+                val baseInset = if (m == "inset") max(featherPx, min(w, h) * 0.10f) else featherPx
+        val inset = baseInset.coerceAtMost(min(w, h) * 0.28f)
         val rect = RectF(inset, inset, w - inset, h - inset)
         val shapeName = when (m) {
             "circle" -> "circle"
             "oval", "ellipse" -> "oval"
             "diamond" -> "diamond"
+            "triangle" -> "triangle"
+            "hexagon" -> "hexagon"
+            "heart" -> "heart"
             "star" -> "star"
-            "rounded", "round" -> "rect"
+            "rounded", "round", "roundrect" -> "roundrect"
+            "inset" -> "rect"
             else -> "rect"
         }
         mc.drawPath(buildShapePath(shapeName, rect, if (cornerPx > 0f) cornerPx else min(w, h) * 0.18f), mp)
