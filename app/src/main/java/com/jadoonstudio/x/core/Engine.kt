@@ -114,7 +114,7 @@ class Engine(internal val host: EngineHost) {
 
     internal fun mutateClip(id: String, reducer: (Clip) -> Clip) {
         val target = state.project.clip(id) ?: return
-        if (isLocked(target)) return
+        if (isLocked(target)) throw IllegalStateException("track '${target.trackId}' is locked")
         mutate { p -> p.copy(clips = p.clips.map { if (it.id == id) reducer(it) else it }) }
     }
 
