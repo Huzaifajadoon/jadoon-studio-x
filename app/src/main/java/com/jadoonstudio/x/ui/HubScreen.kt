@@ -195,9 +195,15 @@ fun HubScreen(vm: StudioViewModel, onOpenStudio: () -> Unit, onSettings: () -> U
                 UrlImporter.reset()
                 showUrlDialog = true
             }
-            XChip("Backup .zip", false) {
-                val safeName = vm.editorState.value.project.name.ifBlank { "project" }.replace(Regex("[^A-Za-z0-9_-]"), "_")
-                backupLauncher.launch("${safeName}.jdx.zip")
+                        XChip("Backup .zip", false) {
+                if (projects.size > 1) {
+                    showBackupPicker = true
+                } else {
+                    backupTargetId = projects.firstOrNull()?.id
+                    val rawName = projects.firstOrNull()?.name ?: vm.editorState.value.project.name
+                    val safeName = rawName.ifBlank { "project" }.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                    backupLauncher.launch("${safeName}.jdx.zip")
+                }
             }
             XChip("Restore .zip", false) {
                 restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
