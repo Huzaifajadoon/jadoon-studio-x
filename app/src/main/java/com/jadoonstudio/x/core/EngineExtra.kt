@@ -10,7 +10,7 @@ internal fun Engine.extraCmd(verb: String, p: Parsed): CmdResult? {
         "captions.shift" -> {
             val delta = p.l("ms", 0L)
             if (delta == 0L) return err("ms= required (non-zero delta, e.g. captions.shift ms=250)")
-            val caps = state.project.clips.filter { it.name.startsWith("Caption") }
+            val caps = state.project.clips.filter { it.isCaption || it.name.startsWith("Caption") }
             if (caps.isEmpty()) return err("no caption clips")
             mutate { pr ->
                 pr.copy(clips = pr.clips.map { c ->
