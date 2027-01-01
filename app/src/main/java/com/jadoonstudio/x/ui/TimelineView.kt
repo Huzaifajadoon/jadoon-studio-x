@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -365,6 +366,20 @@ private fun ClipBlock(
                         }
                     }
             )
+        }        if (clip.kfs.isNotEmpty()) {
+            val clipWdp = (clip.durationMs * pxPerMs / density).coerceAtLeast(14f)
+            clip.kfs.forEach { kf ->
+                val xDp = ((kf.timeSec * 1000f * pxPerMs / density) - 3.5f).coerceIn(0f, (clipWdp - 7f).coerceAtLeast(0f))
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = xDp.dp, y = (-4).dp)
+                        .size(7.dp)
+                        .rotate(45f)
+                        .background(Color.Yellow)
+                        .border(1.dp, Color.Black.copy(alpha = 0.6f))
+                )
+            }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = XSurface2) {
             DropdownMenuItem(text = { Text("Split at playhead", color = XText) }, onClick = { menu = false; vm.execute("clip.split id=${clip.id}") })
