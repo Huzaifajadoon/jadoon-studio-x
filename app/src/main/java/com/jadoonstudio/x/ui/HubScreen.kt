@@ -148,7 +148,7 @@ fun HubScreen(vm: StudioViewModel, onOpenStudio: () -> Unit, onSettings: () -> U
             Column(Modifier.weight(1f)) {
                 Text("Jadoon Studio X", color = XText, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                 Text(
-                    "${CommandRegistry.specs.size} commands · ${Agents.roles.size} agents · Offline Pro",
+                    "${CommandRegistry.specs.count { !it.id.startsWith("agent.") }} commands · Offline Pro",
                     color = XMuted, fontSize = 11.sp
                 )
             }
