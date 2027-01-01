@@ -378,6 +378,19 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
             mutate { it.copy(markers = emptyList()) }
             return ok("Markers cleared")
         }
+                "marker.delete" -> {
+            val label = p.str("label", p.positional).trim()
+            val hasMs = p.has("ms")
+            val at = if (hasMs) p.l("ms", state.playheadMs) else state.playheadMs
+            val before = proj.markers.size
+            val next = proj.markers.filterNot { m ->
+                if (label.isNotBlank()) m.label.equals(label, ignoreCase = true)
+                else kotlin.math.abs(m.timeMs - at) <= 250L
+            }
+            if (next.size == before) return err("no matching marker found")
+            mutate { it.copy(markers = next) }
+            return ok("Deleted ${before - next.size} marker(s)")
+        }
     }
     return null
 }
