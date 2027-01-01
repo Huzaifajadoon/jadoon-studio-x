@@ -9,7 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Minimal HTTPS chat client for the 15 optional provider presets.
+ * Minimal HTTPS chat client for optional provider presets.
  * No SDKs, no extra dependencies: HttpURLConnection + org.json (on Android).
  *
  * SECURITY: the API key is only ever sent as an auth header (or Gemini's
