@@ -400,7 +400,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
                 if (added != null) {
                     val safeStart = startMs.coerceAtLeast(0L)
                     if (safeStart > 0L) {
-                        execute("clip.trim_left id=${added.id} ms=$safeStart")
+                    execute("clip.trim_left id=${added.id} at=${added.startMs + safeStart}")
                     }
                     if (endMs > safeStart) {
                         execute("clip.resize id=${added.id} dur=${endMs - safeStart}")
