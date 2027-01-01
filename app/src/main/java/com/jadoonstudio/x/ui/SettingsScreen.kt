@@ -142,6 +142,36 @@ fun SettingsScreen(vm: StudioViewModel, onBack: () -> Unit) {
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XCyan, unfocusedBorderColor = XLine)
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                fetchingModels = true
+                                val res = runCatching {
+                                    Providers.fetchModels(baseUrl.ifBlank { preset.baseUrl }, preset.kind, apiKey)
+                                }
+                                res.onSuccess { list ->
+                                    liveModels = list
+                                    vm.notify(if (list.isEmpty()) "No models returned" else "Loaded ${list.size} models")
+                                }.onFailure { err ->
+                                    vm.notify("Refresh failed: ${SecretRedactor.redact(err.message.orEmpty()).take(120)}")
+                                }
+                                fetchingModels = false
+                            }
+                        },
+                        enabled = !fetchingModels
+                    ) { Text(if (fetchingModels) "Refreshing…" else "Refresh Models", color = XLavender, fontSize = 12.sp) }
+                }
+                if (liveModels.isNotEmpty()) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        liveModels.forEach { m ->
+                            XChip(m, model == m) {
+                                model = m
+                                s.model = m
+                            }
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = apiKey,
                     onValueChange = { apiKey = it; s.setApiKey(it) },
