@@ -534,6 +534,9 @@ private fun ApiAgentsTab(vm: StudioViewModel) {
                                         "twelvelabs" -> SpecialistAdapters.executeJson(
                                             SpecialistAdapters.buildTwelveLabsSearchRequest(apiKey, specMediaUrl, specPrompt)
                                         )
+                                            else -> SpecialistAdapters.executeJson(
+                                            SpecialistAdapters.buildShotstackRequest(apiKey, specPrompt.ifBlank { "{\"tracks\":[]}" })
+                                        )
                                     }
                                 }
                                 when (res) {
