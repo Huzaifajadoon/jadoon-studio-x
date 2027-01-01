@@ -177,7 +177,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
     override fun exportSrt() {
         viewModelScope.launch {
             val cues = engine.state.project.clips
-                .filter { it.name.startsWith("Caption") && it.text.isNotBlank() }
+                .filter { (it.isCaption || it.name.startsWith("Caption")) && it.text.isNotBlank() }
                 .sortedBy { it.startMs }
                 .mapIndexed { i, c -> Cue(i + 1, c.startMs, c.endMs, c.text) }
             if (cues.isEmpty()) { notify("No captions to export — add captions first"); return@launch }
