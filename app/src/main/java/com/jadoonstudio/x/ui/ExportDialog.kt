@@ -189,7 +189,14 @@ fun ExportDialog(vm: StudioViewModel, onDismiss: () -> Unit) {
                 ) { Text("Cancel export") }
             } else {
                 Button(
-                    onClick = { vm.execute("export.video height=$height fps=$fps") },
+                      onClick = {
+                        vm.settings.exportHeight = height
+                        vm.settings.exportFps = fps
+                        val sMs = if (useRange) ((rangeStartSec.toFloatOrNull() ?: 0f) * 1000f).toLong() else 0L
+                        val eMs = if (useRange) ((rangeEndSec.toFloatOrNull() ?: 0f) * 1000f).toLong() else 0L
+                        vm.exporter.exportVideo(state.project, height, fps, customName, bitrateMbps, sMs, eMs)
+                    },
+
                     colors = ButtonDefaults.buttonColors(containerColor = XCyan, contentColor = XBg)
                 ) { Text("Export MP4", fontWeight = FontWeight.SemiBold) }
             }
