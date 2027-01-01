@@ -93,10 +93,7 @@ fun AgentsPanel(vm: StudioViewModel, onDismiss: () -> Unit) {
             }
             IconAction(Icons.Default.Close, "Close Jadoon AI", onClick = onDismiss)
         }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+         *  - Commands: ALL 99 commands with 1-tap Copy Single, Run, Copy Category, Copy All & Copy AI Prompt
         ) {
             tabs.forEachIndexed { idx, label ->
                 XChip(label, tab == idx) { tab = idx }
