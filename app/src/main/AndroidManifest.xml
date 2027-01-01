@@ -12,8 +12,7 @@
         android:name="com.jadoonstudio.x.permission.RUN_COMMANDS"
         android:protectionLevel="signature" />
 
-    <uses-feature android:name="android.software.leanback" android:required="false" />
-    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+        <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <application
         android:name=".XApp"
@@ -31,10 +30,9 @@
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
+                <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
             <!-- External agent control: jadoonx://run?cmd=clip.split%20at=2000 -->
             <intent-filter>
