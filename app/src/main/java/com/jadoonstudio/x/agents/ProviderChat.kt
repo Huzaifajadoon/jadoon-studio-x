@@ -33,10 +33,82 @@ suspend fun Providers.chat(
     require(base.startsWith("https://") || base.startsWith("http://")) {
         "Endpoint must start with https:// (got '${base.take(40)}')"
     }
-    when (kind) {
+        when (kind) {
         ProviderKind.OPENAI -> openAiChat(base, model, apiKey, system, user)
         ProviderKind.ANTHROPIC -> anthropicChat(base, model, apiKey, system, user)
         ProviderKind.GEMINI -> geminiChat(base, model, apiKey, system, user)
+    }
+}
+
+/** One turn in a multi-turn chat conversation. role = "user" or "assistant". */
+data class ChatTurn(val role: String, val text: String)
+
+/** Multi-turn chat round-trip across OpenAI-compatible, Anthropic, and Gemini APIs. */
+suspend fun Providers.chatMessages(
+    baseUrl: String,
+    model: String,
+    kind: ProviderKind,
+    apiKey: String,
+    system: String,
+    turns: List<ChatTurn>
+): String = withContext(Dispatchers.IO) {
+    val base = baseUrl.trim().trimEnd('/')
+    val isLoopback = base.startsWith("http://127.0.0.1") || base.startsWith("http://localhost")
+    require(apiKey.isNotBlank() || isLoopback) { "API key is empty — add one in Settings" }
+    require(base.startsWith("https://") || base.startsWith("http://")) {
+        "Endpoint must start with https:// (got '${base.take(40)}')"
+    }
+    val safeTurns = turns.filter { it.text.isNotBlank() }.takeLast(12)
+    require(safeTurns.isNotEmpty()) { "Message is empty" }
+    when (kind) {
+        ProviderKind.OPENAI -> {
+            val url = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
+            val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", system))
+            safeTurns.forEach { msgs.put(JSONObject().put("role", if (it.role == "assistant") "assistant" else "user").put("content", it.text)) }
+            val body = JSONObject().put("model", model).put("temperature", 0.3).put("max_tokens", 1400).put("messages", msgs)
+            val headers = if (apiKey.isNotBlank()) mapOf("Authorization" to "Bearer $apiKey") else emptyMap()
+            val json = post(url, body, headers)
+            val content = json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")
+            if (content.isNullOrBlank()) throw IOException("provider returned an empty completion")
+            content
+        }
+        ProviderKind.ANTHROPIC -> {
+            val url = if (base.endsWith("/messages")) base else "$base/messages"
+            val msgs = JSONArray()
+            safeTurns.forEach { msgs.put(JSONObject().put("role", if (it.role == "assistant") "assistant" else "user").put("content", it.text)) }
+            val body = JSONObject().put("model", model).put("max_tokens", 1400).put("temperature", 0.3).put("system", system).put("messages", msgs)
+            val json = post(url, body, mapOf("x-api-key" to apiKey, "anthropic-version" to "2023-06-01"))
+            val parts = json.optJSONArray("content") ?: throw IOException("provider returned no content")
+            val sb = StringBuilder()
+            for (i in 0 until parts.length()) {
+                val part = parts.optJSONObject(i) ?: continue
+                if (part.optString("type") == "text") sb.append(part.optString("text"))
+            }
+            if (sb.isEmpty()) throw IOException("provider returned an empty completion")
+            sb.toString()
+        }
+        ProviderKind.GEMINI -> {
+            val url = "$base/models/${model}:generateContent"
+            val contents = JSONArray()
+            safeTurns.forEach {
+                contents.put(
+                    JSONObject()
+                        .put("role", if (it.role == "assistant") "model" else "user")
+                        .put("parts", JSONArray().put(JSONObject().put("text", it.text)))
+                )
+            }
+            val body = JSONObject()
+                .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
+                .put("contents", contents)
+                .put("generationConfig", JSONObject().put("temperature", 0.3).put("maxOutputTokens", 1400))
+            val json = post(url, body, mapOf("x-goog-api-key" to apiKey))
+            val parts = json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+                ?: throw IOException("Gemini returned no candidates (safety block or bad model)")
+            val sb = StringBuilder()
+            for (i in 0 until parts.length()) sb.append(parts.optJSONObject(i)?.optString("text") ?: "")
+            if (sb.isEmpty()) throw IOException("Gemini returned an empty completion")
+            sb.toString()
+        }
     }
 }
 
