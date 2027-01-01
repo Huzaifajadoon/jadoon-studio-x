@@ -332,9 +332,19 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
             val level = p.f("level", 0.35f).coerceIn(0.05f, 1f)
             val rampMs = p.l("ramp", 250L).coerceIn(50L, 1500L)
             var count = 0
+            val voiceWindows = state.project.clips.filter { c ->
+                !c.muted && (c.kind == ClipKind.AUDIO || c.kind == ClipKind.VIDEO) && (
+                    c.isolateMode.equals("voice", ignoreCase = true) ||
+                    state.project.track(c.trackId)?.name?.lowercase().orEmpty().let { tn ->
+                        listOf("voice", "vo", "dialog", "speech", "mic", "narrat").any { tn.contains(it) }
+                    }
+                )
+            }
             mutate { pr ->
                 pr.copy(clips = pr.clips.map { c ->
-                    if (c.kind == ClipKind.AUDIO && c.sfxPreset.isBlank()) {
+                    val isSpeech = voiceWindows.any { it.id == c.id }
+                    val overlapsVoice = voiceWindows.isEmpty() || voiceWindows.any { v -> c.startMs < v.endMs && c.endMs > v.startMs }
+                    if (c.kind == ClipKind.AUDIO && c.sfxPreset.isBlank() && !isSpeech && overlapsVoice) {
                         count++
                         c.copy(
                             volume = level,
@@ -344,19 +354,20 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
                     } else c
                 })
             }
-            return ok("Ducked $count audio clip(s) to ${(level * 100).toInt()}% with ${rampMs}ms ramp")
+            val scopeNote = if (voiceWindows.isEmpty()) "no voice track labeled — applied to all non-SFX beds" else "overlapping ${voiceWindows.size} voice clip(s)"
+            return ok("Ducked $count music/bed clip(s) ($scopeNote) to ${(level * 100).toInt()}% with ${rampMs}ms ramp")
         }
         "audio.normalize" -> {
             val target = p.f("target", -14f).coerceIn(-30f, -1f)
-            // Exact dB-to-linear ratio relative to -14 LUFS reference (full PCM LUFS scan tracked in ROADMAP.md).
+            // Reference dB-to-linear gain relative to -14 dBFS/LUFS (no offline PCM LUFS scan yet).
             val gain = Math.pow(10.0, ((target - (-14f)) / 20f).toDouble()).toFloat().coerceIn(0.25f, 2f)
             val c = resolveClip(p)
             if (c != null) {
                 mutateClip(c.id) { it.copy(volume = gain) }
-                return ok("Normalized ${c.name} to ${target.toInt()} LUFS (gain ${"%.2f".format(gain)}x)")
+                return ok("Gain set on ${c.name} for ${target.toInt()} LUFS target (${"%.2f".format(gain)}x ref; offline PCM scan pending)")
             }
             mutate { pr -> pr.copy(clips = pr.clips.map { if (it.kind == ClipKind.AUDIO || it.kind == ClipKind.VIDEO) it.copy(volume = gain) else it }) }
-            return ok("Normalized audio tracks to ${target.toInt()} LUFS (gain ${"%.2f".format(gain)}x)")
+            return ok("Gain set on audio/video clips for ${target.toInt()} LUFS target (${"%.2f".format(gain)}x ref; offline PCM scan pending)")
         }
         "sfx.add" -> {
             val q = p.str("preset", p.positional.ifBlank { "whoosh-tight" })

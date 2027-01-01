@@ -187,17 +187,40 @@ class PreviewController(
         return null
     }
 
+    @Volatile var audioOverflowCount: Int = 0
+        private set
+    private var lastOverflowLogMs: Long = 0L
+
+    private fun isSpeechClip(state: com.jadoonstudio.x.core.EditorState, c: Clip): Boolean {
+        if (c.muted) return false
+        if (c.isolateMode.equals("voice", ignoreCase = true)) return true
+        val trackName = state.project.track(c.trackId)?.name?.lowercase().orEmpty()
+        return listOf("voice", "vo", "dialog", "speech", "mic", "narrat").any { trackName.contains(it) }
+    }
+
     private fun syncAudioTracks(ms: Long) {
         val state = engine.state
-        val activeClips = state.project.clips
+        val allActive = state.project.clips
             .filter {
                 it.kind == ClipKind.AUDIO &&
                     (!it.uri.isNullOrBlank() || it.sfxPreset.isNotBlank()) &&
                     visible(state, it.trackId) &&
                     ms >= it.startMs && ms < it.endMs
             }
-            .sortedBy { it.startMs }
-            .take(MAX_AUDIO_PLAYERS)
+            .sortedWith(compareByDescending<Clip> { it.id == state.selectedClipId }.thenByDescending { it.volume }.thenBy { it.startMs })
+        val overflow = (allActive.size - MAX_AUDIO_PLAYERS).coerceAtLeast(0)
+        audioOverflowCount = overflow
+        if (overflow > 0 && ms - lastOverflowLogMs > 2000L) {
+            lastOverflowLogMs = ms
+            android.util.Log.w("PreviewController", "Audio preview cap ($MAX_AUDIO_PLAYERS) reached: $overflow extra clip(s) skipped")
+        }
+        val activeClips = allActive.take(MAX_AUDIO_PLAYERS)
+        val speechActive = state.project.clips.any {
+            (it.kind == ClipKind.AUDIO || it.kind == ClipKind.VIDEO) &&
+                visible(state, it.trackId) &&
+                ms >= it.startMs && ms < it.endMs &&
+                isSpeechClip(state, it)
+        }
 
         // Reuse slots already bound to the same clip to avoid re-preparing
         val assigned = arrayOfNulls<Clip>(MAX_AUDIO_PLAYERS)
@@ -244,12 +267,13 @@ class PreviewController(
                 if (abs(player.currentPosition - sourceMs) > 200) player.seekTo(sourceMs)
             }
             audioDsps[i].updateFrom(clip)
-            player.volume = computePreviewVolume(clip, ms)
+            val duckFactor = if (speechActive && clip.sfxPreset.isBlank() && !isSpeechClip(state, clip)) 0.38f else 1f
+            player.volume = computePreviewVolume(clip, ms, duckFactor)
             player.playWhenReady = state.playing
         }
     }
 
-    private fun computePreviewVolume(clip: Clip, ms: Long): Float {
+    private fun computePreviewVolume(clip: Clip, ms: Long, duckFactor: Float = 1f): Float {
         if (clip.muted) return 0f
         var env = 1f
         val localMs = (ms - clip.startMs).coerceAtLeast(0L)
@@ -260,7 +284,7 @@ class PreviewController(
         if (clip.fadeOutMs > 0L && remMs < clip.fadeOutMs) {
             env *= (remMs.toFloat() / clip.fadeOutMs.toFloat()).coerceIn(0f, 1f)
         }
-        return (clip.volume * env).coerceIn(0f, 2f)
+        return (clip.volume * env * duckFactor).coerceIn(0f, 2f)
     }
 
     private fun fxKey(c: Clip): String =
@@ -276,7 +300,7 @@ class PreviewController(
     }
 
     companion object {
-        const val MAX_AUDIO_PLAYERS = 4
+        const val MAX_AUDIO_PLAYERS = 8
     }
 }
 
