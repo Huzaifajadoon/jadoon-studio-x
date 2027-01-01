@@ -89,7 +89,8 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
     val chatDraft: StateFlow<String> = _chatDraft
     private var chatSeq = 0
 
-    val exportState: StateFlow<ExportManager.State> = exporter.state
+        val exportState: StateFlow<ExportManager.State> = exporter.state
+    private var autosaveJob: kotlinx.coroutines.Job? = null
     
     private val externalBridge: (String) -> Unit = { raw ->
         val lines = raw.lines().filter { it.isNotBlank() }
@@ -102,7 +103,18 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
         engine.addListener { s ->
             _editorState.value = s
             preview.refresh()
+            if (s.project.clips.isNotEmpty()) {
+                autosaveJob?.cancel()
+                autosaveJob = viewModelScope.launch {
+                    kotlinx.coroutines.delay(3000L)
+                    withContext(Dispatchers.IO) {
+                        runCatching { projectStore.save(engine.state.project) }
+                    }
+                    refreshProjects()
+                }
+            }
         }
+
         XApp.attach(externalBridge)
     }
 
