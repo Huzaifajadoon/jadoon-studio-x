@@ -193,10 +193,13 @@ private fun QuickRunTab(vm: StudioViewModel) {
     var blocks by remember { mutableStateOf<List<CommandBlock>>(emptyList()) }
     var blockSeq by remember { mutableIntStateOf(0) }
 
-    fun pushBlock(cmdText: String, outText: String, ok: Boolean, label: String) {
+    var blockSnapshots by remember { mutableStateOf(mapOf<String, com.jadoonstudio.x.core.Project>()) }
+
+    fun pushBlock(cmdText: String, outText: String, ok: Boolean, label: String, before: com.jadoonstudio.x.core.Project? = null) {
         val id = "b${++blockSeq}"
         val status = if (ok) CommandBlockStatus.APPLIED else CommandBlockStatus.FAILED
         blocks = listOf(CommandBlock(id, cmdText, outText, status, label)) + blocks.take(19)
+        if (before != null) blockSnapshots = blockSnapshots + (id to before)
     }
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -249,15 +252,20 @@ private fun QuickRunTab(vm: StudioViewModel) {
                         vm.notify("Copied ${recipe.label}")
                     }
                     PillButton("Run", primary = true) {
+                        val before = vm.editorState.value.project
                         val results = vm.engine.executeBatch(recipe.commands, recipe.label)
+                        val after = vm.editorState.value.project
                         val okCount = results.count { it.ok }
+                        val clipDiff = after.clips.size - before.clips.size
+                        val diffLabel = if (clipDiff == 0) "modified" else if (clipDiff > 0) "+$clipDiff clip(s)" else "$clipDiff clip(s)"
                         pushBlock(
                             block,
-                            results.joinToString("\n") { if (it.ok) "✓ ${it.message}" else "✗ ${it.message}" },
+                            "[$diffLabel]\n" + results.joinToString("\n") { if (it.ok) "✓ ${it.message}" else "✗ ${it.message}" },
                             okCount == results.size,
-                            recipe.label
+                            recipe.label,
+                            before
                         )
-                        vm.notify("${recipe.label}: $okCount/${results.size} applied")
+                        vm.notify("${recipe.label}: $okCount/${results.size} applied ($diffLabel)")
                     }
                 }
                 Text(
@@ -284,7 +292,13 @@ private fun QuickRunTab(vm: StudioViewModel) {
                     }
                 },
                 onUndo = { blk ->
-                    vm.execute("undo")
+                    val snap = blockSnapshots[blk.id]
+                    if (snap != null) {
+                        vm.engine.adoptProject(snap, resetHistory = false)
+                        blockSnapshots = blockSnapshots - blk.id
+                    } else {
+                        vm.execute("undo")
+                    }
                     blocks = blocks.map { if (it.id == blk.id) it.copy(status = CommandBlockStatus.UNDONE) else it }
                 },
                 onRerun = { blk ->

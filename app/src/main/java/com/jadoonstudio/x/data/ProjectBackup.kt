@@ -18,6 +18,7 @@ object ProjectBackup {
 
     private const val ENTRY_PROJECT = "project.json"
     private const val ENTRY_MACROS = "macros.json"
+    private const val ENTRY_MANIFEST = "media_manifest.json"
 
     data class RestoredBundle(
         val project: Project,
@@ -35,6 +36,10 @@ object ProjectBackup {
             if (macros.isNotEmpty()) {
                 writeEntry(zos, ENTRY_MACROS, ProjectCodec.encodeMacros(macros))
             }
+            val uris = project.clips.mapNotNull { it.uri?.takeIf(String::isNotBlank) }.distinct()
+            if (uris.isNotEmpty()) {
+                writeEntry(zos, ENTRY_MANIFEST, org.json.JSONArray(uris).toString())
+            }
         }
         return targetFile
     }
@@ -48,6 +53,10 @@ object ProjectBackup {
             writeEntry(zos, ENTRY_PROJECT, ProjectCodec.encode(project))
             if (macros.isNotEmpty()) {
                 writeEntry(zos, ENTRY_MACROS, ProjectCodec.encodeMacros(macros))
+            }
+            val uris = project.clips.mapNotNull { it.uri?.takeIf(String::isNotBlank) }.distinct()
+            if (uris.isNotEmpty()) {
+                writeEntry(zos, ENTRY_MANIFEST, org.json.JSONArray(uris).toString())
             }
         }
         return baos.toByteArray()

@@ -51,9 +51,15 @@ import androidx.compose.ui.unit.sp
 import com.jadoonstudio.x.StudioViewModel
 import com.jadoonstudio.x.core.Catalogs
 
-private fun clock(ms: Long): String {
+private fun clock(ms: Long, fps: Int = 30): String {
     val v = ms.coerceAtLeast(0L)
-    return "%d:%02d.%02d".format(v / 60000L, (v % 60000L) / 1000L, (v % 1000L) / 10L)
+    val safeFps = fps.coerceIn(1, 120)
+    val totalSec = v / 1000L
+    val hh = totalSec / 3600L
+    val mm = (totalSec % 3600L) / 60L
+    val ss = totalSec % 60L
+    val ff = ((v % 1000L) * safeFps / 1000L).toInt().coerceIn(0, safeFps - 1)
+    return "%02d:%02d:%02d:%02d".format(hh, mm, ss, ff)
 }
 
 /**
@@ -145,7 +151,7 @@ fun StudioScreen(
             ) { vm.execute("toggle") }
             IconAction(Icons.Default.SkipNext, "End") { vm.execute("playhead.seek ms=${project.durationMs}") }
             Text(
-                "${clock(state.playheadMs)} / ${clock(project.durationMs)}",
+                "${clock(state.playheadMs, project.fps)} / ${clock(project.durationMs, project.fps)}",
                 color = XLavender, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )

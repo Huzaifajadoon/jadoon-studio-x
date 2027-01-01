@@ -4,7 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.platform.LocalContext
+import com.jadoonstudio.x.media.MediaProbe
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -125,8 +128,19 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
         Box(Modifier.weight(1f).horizontalScroll(scroll)) {
             Column(
                 Modifier.width(contentW).pointerInput(zoom) {
-                    detectTransformGestures { _, _, zoomChange, _ ->
-                        if (zoomChange != 1f) vm.execute("view.zoom v=${(zoom * zoomChange).coerceIn(0.2f, 8f)}")
+                    awaitEachGesture {
+                        var curZoom = zoom
+                        do {
+                            val event = awaitPointerEvent()
+                            if (event.changes.size >= 2) {
+                                val zoomChange = event.calculateZoom()
+                                if (zoomChange != 1f) {
+                                    curZoom = (curZoom * zoomChange).coerceIn(0.2f, 8f)
+                                    vm.execute("view.zoom v=$curZoom")
+                                    event.changes.forEach { it.consume() }
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
                     }
                 }
             ) {
@@ -328,15 +342,26 @@ private fun ClipBlock(
             Box(
                 Modifier.width(10.dp).fillMaxHeight().align(Alignment.CenterEnd)
                     .background(color.copy(alpha = 0.8f))
-                    .pointerInput(clip.id, pxPerMs) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { vm.engine.beginBatch(); srcDur = clip.durationMs; dragTotal = 0f },
-                            onDragEnd = { vm.engine.endBatch() },
-                            onDragCancel = { vm.engine.endBatch() }
-                        ) { _, amount ->
-                            dragTotal += amount
-                            val newDur = (srcDur + (dragTotal / pxPerMs).roundToLong()).coerceAtLeast(200L)
-                            vm.execute("clip.resize id=${clip.id} dur=$newDur")
+                    .let { mod ->
+                        val ctx = LocalContext.current
+                        val mediaDurMs = remember(clip.uri) {
+                            if (clip.uri.isNullOrBlank()) 0L
+                            else runCatching { MediaProbe.durationMs(ctx, clip.uri!!) }.getOrDefault(0L)
+                        }
+                        mod.pointerInput(clip.id, pxPerMs, mediaDurMs) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { vm.engine.beginBatch(); srcDur = clip.durationMs; dragTotal = 0f },
+                                onDragEnd = { vm.engine.endBatch() },
+                                onDragCancel = { vm.engine.endBatch() }
+                            ) { _, amount ->
+                                dragTotal += amount
+                                val rawDur = (srcDur + (dragTotal / pxPerMs).roundToLong()).coerceAtLeast(200L)
+                                val newDur = if (mediaDurMs > 0L) {
+                                    val maxDur = ((mediaDurMs - clip.sourceOffsetMs) / clip.speed.coerceAtLeast(0.1f)).toLong().coerceAtLeast(200L)
+                                    rawDur.coerceAtMost(maxDur)
+                                } else rawDur
+                                vm.execute("clip.resize id=${clip.id} dur=$newDur")
+                            }
                         }
                     }
             )
