@@ -51,10 +51,11 @@ class MainActivity : ComponentActivity() {
                     vm.notify("Deep link rejected: unknown command")
                 }
             }
-            Intent.ACTION_SEND -> {
+                        Intent.ACTION_SEND -> {
                 if (intent.type != "text/plain") return
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.take(4000) ?: return
-                vm.shareToScriptwriter(text)
+                vm.setChatDraft(text)
+                vm.notify("Shared text loaded into Chat — tap ✦ AI to send")
             }
         }
     }
