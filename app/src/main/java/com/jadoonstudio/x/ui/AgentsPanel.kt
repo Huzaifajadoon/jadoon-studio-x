@@ -380,13 +380,14 @@ private fun ApiAgentsTab(vm: StudioViewModel) {
         items(list, key = { it.id }) { p ->
             val isSel = p.id == selectedId
             GlassCard(
-                modifier = Modifier.clickable {
+                                modifier = Modifier.clickable {
                     selectedId = p.id
                     s.providerId = p.id
-                    modelOverride = ""
-                    s.model = ""
+                    modelOverride = s.model
+                    apiKey = s.apiKey()
                 }
-            ) {
+            )
+        {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(p.label, color = if (isSel) XLavender else XText, fontWeight = FontWeight.Bold, fontSize = 13.sp)
