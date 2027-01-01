@@ -400,6 +400,18 @@ private fun ClipBlock(
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = XSurface2) {
             DropdownMenuItem(text = { Text("Split at playhead", color = XText) }, onClick = { menu = false; vm.execute("clip.split id=${clip.id}") })
             DropdownMenuItem(text = { Text("Duplicate", color = XText) }, onClick = { menu = false; vm.execute("clip.duplicate id=${clip.id}") })
+            val curIdx = clip.trackId.drop(1).toIntOrNull() ?: 1
+            val prefix = clip.trackId.take(1).ifBlank { "V" }
+            DropdownMenuItem(
+                text = { Text("Move to Track ${prefix}${curIdx + 1}", color = XText) },
+                onClick = { menu = false; vm.execute("clip.move id=${clip.id} start=${clip.startMs} track=${prefix}${curIdx + 1}") }
+            )
+            if (curIdx > 1) {
+                DropdownMenuItem(
+                    text = { Text("Move to Track ${prefix}${curIdx - 1}", color = XText) },
+                    onClick = { menu = false; vm.execute("clip.move id=${clip.id} start=${clip.startMs} track=${prefix}${curIdx - 1}") }
+                )
+            }
             DropdownMenuItem(text = { Text("Delete", color = XRed) }, onClick = { menu = false; vm.execute("clip.delete id=${clip.id}") })
         }
     }
