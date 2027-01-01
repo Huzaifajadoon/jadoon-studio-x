@@ -12,7 +12,11 @@ import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Effect
+import androidx.media3.common.VideoCompositorSettings
+import androidx.media3.common.util.Size
 import androidx.media3.effect.FrameDropEffect
+import androidx.media3.effect.OverlaySettings
+import com.jadoonstudio.x.core.interpolate
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
@@ -171,6 +175,7 @@ class ExportManager(
         val bgHex = project.bgHex.ifBlank { "#090412" }
 
         val sequences = mutableListOf<EditedMediaItemSequence>()
+        val videoLaneMap = mutableMapOf<Int, List<Clip>>()
         if (vids.isEmpty()) {
             val dur = if (project.durationMs > 0) project.durationMs else 4000L
             val videoSeq = EditedMediaItemSequence.Builder()
@@ -189,14 +194,11 @@ class ExportManager(
                             videoSeq.addGap((v.startMs - cursor) * 1000L)
                         }
                     }
-                    val item = if (laneIdx == 0) videoItem(v) else {
-                        // Secondary lane carries only non-desyncing audio; video stays single-composited in lane 0
-                        val resolved = v.uri?.let { MediaProbe.uri(it) } ?: continue
-                        audioItem(v, resolved)
-                    }
-                    videoSeq.addItem(item)
+                    if (v.uri.isNullOrBlank()) continue
+                    videoSeq.addItem(videoItem(v))
                     cursor = v.endMs
                 }
+                videoLaneMap[sequences.size] = laneClips
                 sequences.add(videoSeq.build())
             }
         }
@@ -225,9 +227,41 @@ class ExportManager(
             compEffects.add(FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat()))
         }
         compEffects.add(Presentation.createForWidthAndHeight(outW, outH, Presentation.LAYOUT_SCALE_TO_FIT))
-        return Composition.Builder(sequences)
+        val compBuilder = Composition.Builder(sequences)
             .setEffects(Effects(emptyList(), compEffects))
-            .build()
+        if (videoLaneMap.size > 1) {
+            compBuilder.setVideoCompositorSettings(object : VideoCompositorSettings {
+                override fun getOutputSize(inputSizes: List<Size>): Size = Size(outW, outH)
+                override fun getOverlaySettings(inputId: Int, presentationTimeUs: Long): OverlaySettings {
+                    val laneClips = videoLaneMap[inputId]
+                        ?: return OverlaySettings.Builder().setAlphaScale(0f).build()
+                    val ms = presentationTimeUs / 1000L
+                    val active = laneClips.firstOrNull { ms >= it.startMs && ms < it.endMs }
+                    if (active == null) {
+                        return if (inputId == 0) OverlaySettings.Builder().build()
+                        else OverlaySettings.Builder().setAlphaScale(0f).build()
+                    }
+                    val xf = interpolate(active, (ms - active.startMs).coerceAtLeast(0L) / 1000f)
+                    if (inputId == 0) {
+                        return OverlaySettings.Builder()
+                            .setAlphaScale(xf.opacity.coerceIn(0f, 1f))
+                            .build()
+                    }
+                    val safeScale = xf.scale.coerceIn(0.05f, 4f)
+                    return OverlaySettings.Builder()
+                        .setAlphaScale(xf.opacity.coerceIn(0f, 1f))
+                        .setScale(safeScale, safeScale)
+                        .setBackgroundFrameAnchor(
+                            (xf.x * 2f).coerceIn(-1f, 1f),
+                            (-xf.y * 2f).coerceIn(-1f, 1f)
+                        )
+                        .setOverlayFrameAnchor(0f, 0f)
+                        .setRotationDegrees(-xf.rotation)
+                        .build()
+                }
+            })
+        }
+        return compBuilder.build()
     }
 
     private fun resolveAudioUri(c: Clip): Uri? {

@@ -11,7 +11,12 @@ import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import kotlin.math.abs
 import androidx.compose.foundation.layout.Box
@@ -167,6 +172,11 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             rotationY = clip.tiltY
                             cameraDistance = 12f * density
                             alpha = xf.opacity.coerceIn(0f, 1f)
+                            val bm = parseBlendMode(clip.blendMode)
+                            if (bm != BlendMode.SrcOver) {
+                                compositingStrategy = CompositingStrategy.Offscreen
+                                blendMode = bm
+                            }
                         }
                         .clickable { vm.execute("clip.select id=${clip.id}") }
                     when (clip.kind) {
@@ -176,11 +186,13 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             Box(
                                 layer
                                     .then(
-                                        if (clip.bgColorHex.isNotBlank()) Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(parseComposeColor(clip.bgColorHex, XBg))
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                                        else Modifier
+                                        if (clip.bgColorHex.isNotBlank()) {
+                                            val cornerDp = if (clip.cornerRadius > 0f) (clip.cornerRadius * stageSize.height / OverlayBitmaps.DESIGN_HEIGHT / density).dp else 6.dp
+                                            Modifier
+                                                .clip(RoundedCornerShape(cornerDp))
+                                                .background(parseComposeColor(clip.bgColorHex, XBg))
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        } else Modifier
                                     )
                             ) {
                                                                 val f = clip.fontFamily.lowercase().trim()
@@ -211,14 +223,38 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                                     )
                                     else -> null
                                 }
+                                val weightVal = if (clip.bold || clip.fontWeight >= 600) FontWeight.Bold else FontWeight.Normal
+                                val styleVal = if (clip.italic) FontStyle.Italic else FontStyle.Normal
+                                val letterSp = (clip.letterSpacing * stageSize.height / OverlayBitmaps.DESIGN_HEIGHT / density).sp
+                                val lineH = sp * (clip.lineHeight / 1.2f).coerceIn(0.75f, 3.0f)
+                                if (clip.strokeWidth > 0f) {
+                                    Text(
+                                        clip.text,
+                                        color = parseComposeColor(clip.strokeColorHex, XBg),
+                                        fontSize = sp,
+                                        fontFamily = family,
+                                        fontWeight = weightVal,
+                                        fontStyle = styleVal,
+                                        letterSpacing = letterSp,
+                                        lineHeight = lineH,
+                                        textAlign = align,
+                                        style = TextStyle(
+                                            drawStyle = Stroke(
+                                                width = (clip.strokeWidth * 2f * stageSize.height / OverlayBitmaps.DESIGN_HEIGHT).coerceAtLeast(1f),
+                                                join = StrokeJoin.Round
+                                            )
+                                        )
+                                    )
+                                }
                                 Text(
                                     clip.text,
                                     color = parseComposeColor(clip.textColorHex, XText),
                                     fontSize = sp,
                                     fontFamily = family,
-                                    fontWeight = if (clip.bold || clip.fontWeight >= 600) FontWeight.Bold else FontWeight.Normal,
-                                    letterSpacing = (clip.letterSpacing * stageSize.height / OverlayBitmaps.DESIGN_HEIGHT / density).sp,
-                                    lineHeight = sp * (clip.lineHeight / 1.2f).coerceIn(0.75f, 3.0f),
+                                    fontWeight = weightVal,
+                                    fontStyle = styleVal,
+                                    letterSpacing = letterSp,
+                                    lineHeight = lineH,
                                     textAlign = align,
                                     style = TextStyle(shadow = shadow)
                                 )
@@ -250,14 +286,20 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                         }
                         ClipKind.IMAGE -> {
                             val context = LocalContext.current
-                            var bmp by remember(clip.uri) { mutableStateOf<android.graphics.Bitmap?>(null) }
-                            LaunchedEffect(clip.uri) {
+                            val cacheW = ((stageSize.width + 16) / 32 * 32).coerceAtLeast(64)
+                            val cacheH = ((stageSize.height + 16) / 32 * 32).coerceAtLeast(64)
+                            var bmp by remember(
+                                clip.uri, clip.mask, clip.maskFeather,
+                                clip.cornerRadius, clip.strokeWidth, clip.strokeColorHex,
+                                cacheW, cacheH
+                            ) { mutableStateOf<android.graphics.Bitmap?>(null) }
+                            LaunchedEffect(
+                                clip.uri, clip.mask, clip.maskFeather,
+                                clip.cornerRadius, clip.strokeWidth, clip.strokeColorHex,
+                                cacheW, cacheH
+                            ) {
                                 bmp = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        context.contentResolver.openInputStream(MediaProbe.uri(clip.uri!!))?.use {
-                                            BitmapFactory.decodeStream(it)
-                                        }
-                                    }.getOrNull()
+                                    OverlayBitmaps.image(context, clip, cacheW, cacheH)
                                 }
                             }
                             bmp?.let {
@@ -316,4 +358,23 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
 fun parseComposeColor(hex: String, fallback: Color): Color =
     if (hex.isBlank()) fallback
     else runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(fallback)
+
+private fun parseBlendMode(mode: String): BlendMode = when (mode.lowercase().trim()) {
+    "multiply" -> BlendMode.Multiply
+    "screen" -> BlendMode.Screen
+    "overlay" -> BlendMode.Overlay
+    "darken" -> BlendMode.Darken
+    "lighten" -> BlendMode.Lighten
+    "soft-light", "soft light" -> BlendMode.Softlight
+    "hard-light", "hard light" -> BlendMode.Hardlight
+    "color-dodge", "color dodge" -> BlendMode.ColorDodge
+    "color-burn", "color burn" -> BlendMode.ColorBurn
+    "difference" -> BlendMode.Difference
+    "exclusion" -> BlendMode.Exclusion
+    "hue" -> BlendMode.Hue
+    "saturation" -> BlendMode.Saturation
+    "color" -> BlendMode.Color
+    "luminosity" -> BlendMode.Luminosity
+    else -> BlendMode.SrcOver
+}
 

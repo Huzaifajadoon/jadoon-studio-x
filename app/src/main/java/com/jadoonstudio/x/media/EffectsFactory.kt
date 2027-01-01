@@ -106,6 +106,54 @@ object EffectsFactory {
             }
             out.add(MatrixTransformation { tiltMatrix })
         }
+        val tInBase = clip.transitionIn.lowercase().let { if (it == "none") "" else Catalogs.findTransition(it)?.base ?: it }
+        val tOutBase = clip.transitionOut.lowercase().let { if (it == "none") "" else Catalogs.findTransition(it)?.base ?: it }
+        val hasMotionTrans = listOf(tInBase, tOutBase).any {
+            it in setOf("zoom", "zoom in", "zoom out", "pop", "iris", "slide-left", "slide l", "slide-right", "slide r", "slide-up", "slide u", "slide-down", "slide d", "wipe l", "wipe r", "push", "whip", "spin", "flip x", "flip y", "glitch")
+        }
+        if (hasMotionTrans && clip.durationMs > 0L) {
+            val clipDurMs = clip.durationMs
+            val tDur = clip.transitionDurMs.coerceIn(80L, (clipDurMs / 2L).coerceAtLeast(80L)).toFloat()
+            out.add(MatrixTransformation { timeUs ->
+                val localMs = (timeUs / 1000L).coerceIn(0L, clipDurMs)
+                val remMs = (clipDurMs - localMs).coerceAtLeast(0L)
+                val m = Matrix()
+                var sc = 1f
+                var tx = 0f
+                var ty = 0f
+                var rot = 0f
+                if (tInBase.isNotEmpty() && localMs < tDur) {
+                    val p = (localMs / tDur).coerceIn(0f, 1f)
+                    when (tInBase) {
+                        "zoom", "zoom in", "pop", "iris" -> sc *= 0.82f + 0.18f * p
+                        "zoom out" -> sc *= 1.18f - 0.18f * p
+                        "slide-left", "slide l", "wipe l", "push", "whip" -> tx += (1f - p) * 0.25f
+                        "slide-right", "slide r", "wipe r" -> tx -= (1f - p) * 0.25f
+                        "slide-up", "slide u" -> ty += (1f - p) * 0.25f
+                        "slide-down", "slide d" -> ty -= (1f - p) * 0.25f
+                        "spin", "flip x", "flip y" -> { sc *= 0.7f + 0.3f * p; rot += (1f - p) * 18f }
+                        "glitch" -> if (p < 0.45f) tx += if ((localMs / 40L) % 2L == 0L) 0.04f else -0.04f
+                    }
+                }
+                if (tOutBase.isNotEmpty() && remMs < tDur) {
+                    val p = (remMs / tDur).coerceIn(0f, 1f)
+                    when (tOutBase) {
+                        "zoom", "zoom in", "pop", "iris" -> sc *= 0.82f + 0.18f * p
+                        "zoom out" -> sc *= 1.18f - 0.18f * p
+                        "slide-left", "slide l", "wipe l", "push", "whip" -> tx -= (1f - p) * 0.25f
+                        "slide-right", "slide r", "wipe r" -> tx += (1f - p) * 0.25f
+                        "slide-up", "slide u" -> ty -= (1f - p) * 0.25f
+                        "slide-down", "slide d" -> ty += (1f - p) * 0.25f
+                        "spin", "flip x", "flip y" -> { sc *= 0.7f + 0.3f * p; rot -= (1f - p) * 18f }
+                        "glitch" -> if (p < 0.45f) tx -= if ((remMs / 40L) % 2L == 0L) 0.04f else -0.04f
+                    }
+                }
+                if (sc != 1f) m.postScale(sc, sc)
+                if (rot != 0f) m.postRotate(rot)
+                if (tx != 0f || ty != 0f) m.postTranslate(tx, ty)
+                m
+            })
+        }
         return out
     }
 

@@ -46,9 +46,14 @@ object OverlayBitmaps {
         else -> null
     }
 
-    private fun resolveTypeface(family: String, weight: Int, bold: Boolean): Typeface {
+    private fun resolveTypeface(family: String, weight: Int, bold: Boolean, italic: Boolean = false): Typeface {
         val isBold = bold || weight >= 600
-        val style = if (isBold) Typeface.BOLD else Typeface.NORMAL
+        val style = when {
+            isBold && italic -> Typeface.BOLD_ITALIC
+            isBold -> Typeface.BOLD
+            italic -> Typeface.ITALIC
+            else -> Typeface.NORMAL
+        }
         val f = family.lowercase().trim()
         return when {
             listOf("serif", "playfair", "georgia", "merriweather", "lora", "crimson", "garamond", "baskerville", "cinzel", "times", "libre", "bodoni", "fraunces", "spectral", "bitter").any { f.contains(it) } ->
@@ -75,7 +80,7 @@ object OverlayBitmaps {
         val shadowPx = (clip.shadowBlur * scale).coerceAtLeast(0f)
         val cornerPx = (clip.cornerRadius * scale).coerceAtLeast(0f)
         val key = "t|${clip.text}|${clip.textColorHex}|${clip.bgColorHex}|$fontPx|${clip.fontFamily}|" +
-            "${clip.fontWeight}|${clip.bold}|${clip.textAlign}|${clip.letterSpacing}|${clip.lineHeight}|" +
+            "${clip.fontWeight}|${clip.bold}|${clip.italic}|${clip.textAlign}|${clip.letterSpacing}|${clip.lineHeight}|" +
             "$strokePx|${clip.strokeColorHex}|$glowPx|${clip.glowColorHex}|$shadowPx|$cornerPx|${clip.mask}|${clip.maskFeather}|$videoH"
         cache.get(key)?.let { return it }
 
@@ -83,7 +88,7 @@ object OverlayBitmaps {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = fontPx
             color = parseColor(clip.textColorHex, Color.WHITE)
-            typeface = resolveTypeface(clip.fontFamily, clip.fontWeight, clip.bold)
+            typeface = resolveTypeface(clip.fontFamily, clip.fontWeight, clip.bold, clip.italic)
             letterSpacing = (clip.letterSpacing / 20f).coerceIn(-0.2f, 1.5f)
         }
         val fm = paint.fontMetrics
