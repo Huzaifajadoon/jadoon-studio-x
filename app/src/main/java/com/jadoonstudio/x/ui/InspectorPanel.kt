@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,6 +29,10 @@ import androidx.compose.ui.Alignment
 import android.Manifest
 import android.graphics.Bitmap
 import android.content.pm.PackageManager
+import android.media.MediaRecorder
+import android.net.Uri
+import android.os.Build
+import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Modifier
@@ -63,6 +68,58 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
     var showScope by remember { mutableStateOf(false) }
     var liveFrame by remember { mutableStateOf<Bitmap?>(null) }
     var isDictating by remember { mutableStateOf(false) }
+        var isRecordingVo by remember { mutableStateOf(false) }
+    var voRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var voFile by remember { mutableStateOf<File?>(null) }
+    val voMicLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) vm.notify("Mic enabled — tap Record VO again") else vm.notify("Mic permission denied")
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { voRecorder?.stop() }
+            runCatching { voRecorder?.release() }
+        }
+    }
+    fun stopVoiceover() {
+        val f = voFile
+        val ok = runCatching { voRecorder?.stop() }.isSuccess
+        runCatching { voRecorder?.release() }
+        voRecorder = null
+        voFile = null
+        isRecordingVo = false
+        if (ok && f != null && f.exists() && f.length() > 0L) {
+            vm.importMediaAsync(listOf(Uri.fromFile(f).toString()), rippleVideo = false)
+            vm.notify("Voiceover added to timeline")
+        } else {
+            f?.delete()
+            vm.notify("Voiceover too short or failed")
+        }
+    }
+    fun startVoiceover() {
+        val dir = File(context.filesDir, "voiceovers").apply { mkdirs() }
+        val f = File(dir, "vo_${System.currentTimeMillis()}.m4a")
+        val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
+        val started = runCatching {
+            rec.setAudioSource(MediaRecorder.AudioSource.MIC)
+            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            rec.setAudioSamplingRate(44100)
+            rec.setAudioEncodingBitRate(128_000)
+            rec.setOutputFile(f.absolutePath)
+            rec.prepare()
+            rec.start()
+        }.isSuccess
+        if (started) {
+            voRecorder = rec
+            voFile = f
+            isRecordingVo = true
+            vm.notify("Recording voiceover...")
+        } else {
+            runCatching { rec.release() }
+            f.delete()
+            vm.notify("Could not start microphone")
+        }
+    }
     val frameKey = "${state.project.id}|${(state.playheadMs / 250L)}|${clip?.lut}|${clip?.brightness}|${clip?.contrast}|${clip?.saturation}"
     LaunchedEffect(tab, showScope, frameKey) {
         if (tab == 1) {
