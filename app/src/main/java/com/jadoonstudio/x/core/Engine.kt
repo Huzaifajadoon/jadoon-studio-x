@@ -254,7 +254,7 @@ class Engine(internal val host: EngineHost) {
             "clip.vfx", "clip.fx", "clip.chroma", "clip.blend", "clip.mask", "clip.transition",
             "clip.anim", "clip.name", "clip.fade", "clip.reset", "clip.extract_audio",
             "clip.group", "clip.ungroup", "clip.layer_up", "clip.layer_down",
-            "kf.add", "kf.clear", "kf.easing",
+            "kf.add", "kf.remove", "kf.update", "kf.clear", "kf.easing",
             "audio.preset", "audio.eq", "audio.pan", "audio.fade", "audio.isolate",
             "audio.duck", "audio.normalize", "sfx.add",
             "track.add", "track.rename", "track.toggle", "track.lock", "track.delete",
