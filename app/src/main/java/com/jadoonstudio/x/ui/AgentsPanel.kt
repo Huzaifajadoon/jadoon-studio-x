@@ -118,9 +118,12 @@ private fun CommandsTab(vm: StudioViewModel) {
     val clipboard = LocalClipboardManager.current
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("All") }
-    val categories = remember { listOf("All") + CommandRegistry.categories() }
+        val categories = remember { listOf("All") + CommandRegistry.categories().filterNot { it == "Agents" } }
+    val visibleCount = remember { CommandRegistry.specs.count { !it.id.startsWith("agent.") } }
     val items = remember(query, category) {
-        CommandRegistry.search(query).filter { category == "All" || it.category == category }
+        CommandRegistry.search(query)
+            .filterNot { it.id.startsWith("agent.") }
+            .filter { category == "All" || it.category == category }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -128,7 +131,7 @@ private fun CommandsTab(vm: StudioViewModel) {
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search ${CommandRegistry.specs.size} commands…", color = XMuted, fontSize = 13.sp) },
+            placeholder = { Text("Search $visibleCount commands…", color = XMuted, fontSize = 13.sp) },
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
         )
