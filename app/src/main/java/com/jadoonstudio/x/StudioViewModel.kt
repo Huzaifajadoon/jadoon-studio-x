@@ -338,20 +338,24 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
         return "Saved '${engine.state.project.name}' (id ${id.take(8)})"
     }
 
-    override fun loadProject(id: String): Boolean {
-        val full = projectStore.list().firstOrNull { it.id == id || it.id.startsWith(id) }?.id ?: id
+        override fun loadProject(id: String): Boolean {
+        val clean = id.trim()
+        if (clean.isEmpty()) return false
+        val full = projectStore.list().firstOrNull { it.id == clean || it.id.startsWith(clean) }?.id ?: clean
         val p = projectStore.load(full) ?: return false
         engine.adoptProject(p)
         return true
     }
 
     override fun deleteProject(id: String): Boolean {
-        val full = projectStore.list().firstOrNull { it.id == id || it.id.startsWith(id) }?.id ?: id
+        val clean = id.trim()
+        if (clean.isEmpty()) return false
+        val full = projectStore.list().firstOrNull { it.id == clean || it.id.startsWith(clean) }?.id ?: clean
         val ok = projectStore.delete(full)
         refreshProjects()
         return ok
     }
-
+    
     override fun listProjects(): String {
         val l = projectStore.list()
         return if (l.isEmpty()) "No saved projects yet"
