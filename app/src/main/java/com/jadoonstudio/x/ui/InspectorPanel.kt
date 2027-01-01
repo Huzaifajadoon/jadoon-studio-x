@@ -305,6 +305,18 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             XChip(tr.label, clip.transitionIn == tr.id) { vm.execute("clip.transition id=$id in=${tr.id}") }
                         }
                     }
+                                        SectionTitle("Exit Transition (101)")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Catalogs.TRANSITIONS.forEach { tr ->
+                            val trId = tr.label.lowercase().replace(" ", "-")
+                            XChip(tr.label, clip.transitionOut.equals(trId, ignoreCase = true)) {
+                                vm.execute("clip.transition id=$id out=$trId")
+                            }
+                        }
+                    }
+                    CommandSlider(vm, "Transition Duration", clip.transitionDurMs.toFloat(), 100f..3000f, { "${it.toInt()}ms" }) {
+                        "clip.transition id=$id dur=${it.toInt()}"
+                    }
                     if (clip.kfs.isNotEmpty()) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("${clip.kfs.size} keyframes", color = XMuted, fontSize = 11.sp)
