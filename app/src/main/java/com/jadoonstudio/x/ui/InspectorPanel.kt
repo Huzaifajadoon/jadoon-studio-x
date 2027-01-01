@@ -222,6 +222,25 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                         sourceFrame = liveFrame,
                         selectedLut = clip.lut,
                         onSelect = { lutId -> vm.execute("clip.color id=$id lut=$lutId") }
+                                            val lutPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                        if (uri != null) {
+                            runCatching {
+                                val dir = File(context.filesDir, "luts").apply { mkdirs() }
+                                val out = File(dir, "lut_${System.currentTimeMillis()}.cube")
+                                context.contentResolver.openInputStream(uri)?.use { input ->
+                                    out.outputStream().use { input.copyTo(it) }
+                                }
+                                if (com.jadoonstudio.x.media.LutBitmap.loadCubeFile(out.absolutePath, out)) {
+                                    vm.execute("clip.color id=$id lut=\"cube:${out.absolutePath}\"")
+                                    vm.notify("Custom .cube LUT applied")
+                                } else {
+                                    out.delete()
+                                    vm.notify("Invalid .cube LUT file")
+                                }
+                            }.onFailure { vm.notify("Could not import .cube LUT") }
+                        }
+                    }
+                    PillButton("Import .cube LUT") { lutPicker.launch(arrayOf("*/*")) }
                     )
                     CommandSlider(vm, "Brightness", clip.brightness, 0.2f..2.5f) { "clip.color id=$id brightness=$it" }
                     CommandSlider(vm, "Contrast", clip.contrast, 0.2f..2.5f) { "clip.color id=$id contrast=$it" }
@@ -549,13 +568,13 @@ private fun measureRmsGain(ctx: Context, uriStr: String, offsetMs: Long, durMs: 
             start()
         }
         val info = MediaCodec.BufferInfo()
-        val endUs = (offsetMs + durMs.coerceAtMost(15_000L)) * 1000L
+        val endUs = (offsetMs + durMs.coerceAtLeast(500L)) * 1000L
         var sumSq = 0.0
         var count = 0L
         var inputDone = false
         var outputDone = false
         var guard = 0
-        while (!outputDone && guard++ < 800) {
+        while (!outputDone && guard++ < 6000) {
             if (!inputDone) {
                 val inIdx = codec.dequeueInputBuffer(5_000L)
                 if (inIdx >= 0) {
