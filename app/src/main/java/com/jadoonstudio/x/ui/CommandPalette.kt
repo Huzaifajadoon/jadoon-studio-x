@@ -245,7 +245,6 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
                 }
             }
         )
- )
         if (outputLine.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
             Box(
