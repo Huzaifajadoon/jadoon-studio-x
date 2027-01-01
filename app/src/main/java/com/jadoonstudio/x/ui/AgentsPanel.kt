@@ -351,7 +351,10 @@ private fun ApiAgentsTab(vm: StudioViewModel) {
                                 
                                 when (res) {
                                     is SpecialistResult.Json -> vm.notify("${selected.label}: ${res.body.take(120)}")
-                                    is SpecialistResult.AudioFile -> vm.notify("Saved voiceover: ${res.file.name}")
+                                    is SpecialistResult.AudioFile -> {
+                                        vm.importMediaAsync(listOf(Uri.fromFile(res.file).toString()), rippleVideo = false)
+                                        vm.notify("Imported voiceover to timeline: ${res.file.name}")
+                                    }
                                     is SpecialistResult.Error -> vm.notify("${selected.label} error: ${res.message}")
                                 }
                                 specRunning = false
