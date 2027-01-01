@@ -473,7 +473,7 @@ private fun ApiAgentsTab(vm: StudioViewModel) {
                             if (!testing) scope.launch {
                                 testing = true
                                 val res = runCatching {
-                                    Providers.test(selected.baseUrl, modelOverride.ifBlank { selected.model }, selected.kind, apiKey)
+                                Providers.test(s.baseUrl.ifBlank { selected.baseUrl }, modelOverride.ifBlank { selected.model }, selected.kind, apiKey)
                                 }.getOrElse { "Failed: ${SecretRedactor.redact(it.message.orEmpty()).take(140)}" }
                                 vm.notify(res)
                                 testing = false
