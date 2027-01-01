@@ -54,6 +54,13 @@ object OverlayBitmaps {
             italic -> Typeface.ITALIC
             else -> Typeface.NORMAL
         }
+                if (family.startsWith("file:")) {
+            val file = java.io.File(family.removePrefix("file:"))
+            if (file.exists()) {
+                val tf = runCatching { Typeface.createFromFile(file) }.getOrNull()
+                if (tf != null) return Typeface.create(tf, style)
+            }
+        }
         val f = family.lowercase().trim()
         return when {
             listOf("serif", "playfair", "georgia", "merriweather", "lora", "crimson", "garamond", "baskerville", "cinzel", "times", "libre", "bodoni", "fraunces", "spectral", "bitter").any { f.contains(it) } ->
