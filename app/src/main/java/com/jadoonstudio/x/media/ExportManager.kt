@@ -166,8 +166,9 @@ class ExportManager(
         val vids = project.videoSequence().filter { it.trackId in visible }
         val ratioW = project.ratioW.coerceAtLeast(1)
         val ratioH = project.ratioH.coerceAtLeast(1)
-        val outH = even(height.coerceIn(240, 2160))
-        val outW = even((outH.toFloat() * ratioW / ratioH).toInt())
+        val baseDim = even(height.coerceIn(240, 2160))
+        val outW = if (ratioH > ratioW) baseDim else even((baseDim.toFloat() * ratioW / ratioH).toInt())
+        val outH = if (ratioH > ratioW) even((baseDim.toFloat() * ratioH / ratioW).toInt()) else baseDim
         val bgHex = project.bgHex.ifBlank { "#090412" }
 
         val sequences = mutableListOf<EditedMediaItemSequence>()
