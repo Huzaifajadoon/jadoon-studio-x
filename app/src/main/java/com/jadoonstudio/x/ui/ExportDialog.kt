@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jadoonstudio.x.StudioViewModel
+import com.jadoonstudio.x.core.Catalogs
 import com.jadoonstudio.x.media.ExportManager
 
 /**
@@ -62,7 +63,7 @@ fun ExportDialog(vm: StudioViewModel, onDismiss: () -> Unit) {
                 }
                 SectionTitle("Frame rate")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(24, 30, 60).forEach { f ->
+                    Catalogs.FPS_LIST.forEach { f ->
                         XChip("$f fps", fps == f) { fps = f }
                     }
                 }
