@@ -37,7 +37,7 @@ object FrameGrab {
         if (active?.uri != null) {
             val frame = decodeFrame(context, active.uri, active.sourceOffsetMs + ((ms - active.startMs) * active.speed).toLong())
             if (frame != null) {
-                val graded = LutBitmap.applyToBitmap(frame, active.lut, active.brightness, active.contrast, active.saturation)
+                                val graded = LutBitmap.applyToBitmap(frame, active.lut, active.brightness, active.contrast, active.saturation, active.hue, active.temperature, active.tint, active.fxPreset)
                 drawVideo(canvas, graded, active, w, h)
                 if (graded != frame) frame.recycle()
                 graded.recycle()
