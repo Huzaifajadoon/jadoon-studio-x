@@ -21,6 +21,7 @@ import com.jadoonstudio.x.media.FrameGrab
 import com.jadoonstudio.x.media.MediaProbe
 import com.jadoonstudio.x.media.MediaSaver
 import com.jadoonstudio.x.media.PreviewController
+import com.jadoonstudio.x.media.UrlImporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -247,6 +248,47 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
         _plans.value = crew.plans()
     }
     override fun agentList(): String = crew.list()
+
+    val urlImportState: StateFlow<UrlImporter.State> = UrlImporter.state
+
+    fun cancelUrlImport() {
+        UrlImporter.cancel()
+        notify("URL import cancelled")
+    }
+
+    override fun importUrl(url: String, startMs: Long, endMs: Long, quality: String): String {
+        if (UrlImporter.state.value is UrlImporter.State.Running) {
+            return "A URL download is already running"
+        }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                UrlImporter.download(getApplication(), url)
+            }
+            res.onSuccess { (uri, name) ->
+                val kind = withContext(Dispatchers.IO) { MediaProbe.kind(getApplication(), uri) }
+                val dur = withContext(Dispatchers.IO) { MediaProbe.durationMs(getApplication(), uri) }
+                kindCache[uri] = kind
+                durationCache[uri] = dur
+                val beforeIds = engine.state.project.clips.map { it.id }.toSet()
+                execute("import.media uri=\"$uri\"")
+                val added = engine.state.project.clips.firstOrNull { it.id !in beforeIds }
+                if (added != null) {
+                    val safeStart = startMs.coerceAtLeast(0L)
+                    if (safeStart > 0L) {
+                        execute("clip.trim_left id=${added.id} ms=$safeStart")
+                    }
+                    if (endMs > safeStart) {
+                        execute("clip.resize id=${added.id} dur=${endMs - safeStart}")
+                    }
+                }
+                if (kind == ClipKind.VIDEO) execute("timeline.ripple")
+                notify("Imported from URL: $name")
+            }.onFailure { err ->
+                notify("URL import failed: ${err.message?.take(120)}")
+            }
+        }
+        return "Downloading direct media link..."
+    }
 
     override fun notify(msg: String) {
         _notifications.tryEmit(msg)

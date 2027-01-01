@@ -33,8 +33,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import com.jadoonstudio.x.media.UrlImporter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,6 +67,7 @@ fun HubScreen(vm: StudioViewModel, onOpenStudio: () -> Unit, onSettings: () -> U
     val context = LocalContext.current
     val projects by vm.projectList.collectAsState()
     var deleteTarget by remember { mutableStateOf<String?>(null) }
+    var showUrlDialog by remember { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -181,6 +186,10 @@ fun HubScreen(vm: StudioViewModel, onOpenStudio: () -> Unit, onSettings: () -> U
             PillButton("Import Media", accent = true) {
                 importLauncher.launch(arrayOf("video/*", "audio/*", "image/*"))
             }
+            XChip("Import URL", false) {
+                UrlImporter.reset()
+                showUrlDialog = true
+            }
             XChip("Backup .zip", false) {
                 val safeName = vm.editorState.value.project.name.ifBlank { "project" }.replace(Regex("[^A-Za-z0-9_-]"), "_")
                 backupLauncher.launch("${safeName}.jdx.zip")
@@ -244,6 +253,105 @@ fun HubScreen(vm: StudioViewModel, onOpenStudio: () -> Unit, onSettings: () -> U
             },
             dismissButton = {
                 OutlinedButton(onClick = { deleteTarget = null }) { Text("Keep", color = XText) }
+            }
+        )
+    }
+
+    if (showUrlDialog) {
+        val urlState by vm.urlImportState.collectAsState()
+        val running = urlState is UrlImporter.State.Running
+        var urlText by remember { mutableStateOf("") }
+        var startSec by remember { mutableStateOf("") }
+        var endSec by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { if (!running) showUrlDialog = false },
+            containerColor = XSurface2,
+            title = { Text("Import Direct Media URL", color = XText, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Paste a direct HTTP/HTTPS video or audio file link (.mp4, .webm, .mov, .mp3, .m4a).",
+                        color = XMuted, fontSize = 11.sp
+                    )
+                    OutlinedTextField(
+                        value = urlText,
+                        onValueChange = { urlText = it },
+                        placeholder = { Text("https://example.com/clip.mp4", color = XMuted, fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !running,
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = startSec,
+                            onValueChange = { startSec = it },
+                            label = { Text("Start (s)", color = XMuted, fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            enabled = !running,
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
+                        )
+                        OutlinedTextField(
+                            value = endSec,
+                            onValueChange = { endSec = it },
+                            label = { Text("End (s)", color = XMuted, fontSize = 11.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            enabled = !running,
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
+                        )
+                    }
+                    when (val s = urlState) {
+                        is UrlImporter.State.Running -> {
+                            LinearProgressIndicator(
+                                progress = { if (s.totalBytes > 0L) s.progress else 0.3f },
+                                modifier = Modifier.fillMaxWidth(),
+                                color = XCyan,
+                                trackColor = XLine
+                            )
+                            Text("Downloading… ${(s.bytesRead / 1024L)} KB", color = XCyan, fontSize = 11.sp)
+                        }
+                        is UrlImporter.State.Done -> {
+                            Text("Imported ✓ ${s.displayName}", color = XGreen, fontSize = 12.sp)
+                        }
+                        is UrlImporter.State.Error -> {
+                            Text(s.message, color = XRed, fontSize = 11.sp)
+                        }
+                        is UrlImporter.State.Cancelled -> {
+                            Text("Cancelled.", color = XMuted, fontSize = 11.sp)
+                        }
+                        else -> {}
+                    }
+                }
+            },
+            confirmButton = {
+                if (running) {
+                    Button(
+                        onClick = { vm.cancelUrlImport() },
+                        colors = ButtonDefaults.buttonColors(containerColor = XRed, contentColor = XBg)
+                    ) { Text("Cancel") }
+                } else if (urlState is UrlImporter.State.Done) {
+                    Button(
+                        onClick = { showUrlDialog = false; onOpenStudio() },
+                        colors = ButtonDefaults.buttonColors(containerColor = XGreen, contentColor = XBg)
+                    ) { Text("Open Studio") }
+                } else {
+                    Button(
+                        onClick = {
+                            val sMs = ((startSec.toFloatOrNull() ?: 0f) * 1000f).toLong().coerceAtLeast(0L)
+                            val eMs = ((endSec.toFloatOrNull() ?: 0f) * 1000f).toLong().coerceAtLeast(0L)
+                            vm.execute("import.url url=\"${urlText.trim()}\" start=$sMs end=$eMs")
+                        },
+                        enabled = urlText.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = XCyan, contentColor = XBg)
+                    ) { Text("Download & Import") }
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showUrlDialog = false }, enabled = !running) {
+                    Text("Close", color = XText)
+                }
             }
         )
     }
