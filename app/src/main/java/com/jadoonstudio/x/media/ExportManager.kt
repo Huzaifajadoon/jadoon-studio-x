@@ -49,7 +49,7 @@ import java.io.File
  *  - Custom GLSL ES 2.0 VideoFxShader renders blur, sharpen, vignette, grain,
  *    chroma key, and blend grading curves directly in hardware export.
  *  - Target FPS (24 / 30 / 60) applied via FrameDropEffect when requested.
- *  - Batch 3A: per-clip speed exported via SpeedProvider; tiltX/tiltY uses 2D skew/foreshorten.
+ *  - Batch 3A: per-clip speed exported via Effects.createExperimentalSpeedChangingEffect (Media3 1.5.1); tiltX/tiltY uses 2D skew/foreshorten.
  */
 @OptIn(UnstableApi::class)
 class ExportManager(
@@ -262,29 +262,34 @@ class ExportManager(
 
     private fun videoItem(c: Clip): EditedMediaItem {
         val audioProcessors = mutableListOf<androidx.media3.common.audio.AudioProcessor>()
+        val videoEffects = mutableListOf<Effect>()
+        if (kotlin.math.abs(c.speed - 1f) > 0.01f) {
+            val speedFx = Effects.createExperimentalSpeedChangingEffect(constSpeedProvider(c.speed))
+            audioProcessors.add(speedFx.first)
+            videoEffects.add(speedFx.second)
+        }
         val dsp = ClipAudioProcessor.fromClip(c)
         if (!dsp.isNoOp()) audioProcessors.add(dsp)
-        val b = EditedMediaItem.Builder(clipWindow(c, MediaProbe.uri(c.uri!!)))
-            .setEffects(Effects(audioProcessors, EffectsFactory.clipVideoEffects(c)))
+        videoEffects.addAll(EffectsFactory.clipVideoEffects(c))
+        return EditedMediaItem.Builder(clipWindow(c, MediaProbe.uri(c.uri!!)))
+            .setEffects(Effects(audioProcessors, videoEffects))
             .setRemoveAudio(c.muted || !MediaProbe.hasAudio(context, c.uri!!))
-        if (kotlin.math.abs(c.speed - 1f) > 0.01f) {
-            b.setSpeed(constSpeedProvider(c.speed))
-        }
-        return b.build()
+            .build()
     }
 
     private fun audioItem(c: Clip, uri: Uri): EditedMediaItem {
         val audioProcessors = mutableListOf<androidx.media3.common.audio.AudioProcessor>()
+        if (kotlin.math.abs(c.speed - 1f) > 0.01f) {
+            val speedFx = Effects.createExperimentalSpeedChangingEffect(constSpeedProvider(c.speed))
+            audioProcessors.add(speedFx.first)
+        }
         val dsp = ClipAudioProcessor.fromClip(c)
         if (!dsp.isNoOp()) audioProcessors.add(dsp)
-        val b = EditedMediaItem.Builder(clipWindow(c, uri))
+        return EditedMediaItem.Builder(clipWindow(c, uri))
             .setEffects(Effects(audioProcessors, emptyList()))
             .setRemoveAudio(c.muted)
             .setRemoveVideo(true)
-        if (kotlin.math.abs(c.speed - 1f) > 0.01f) {
-            b.setSpeed(constSpeedProvider(c.speed))
-        }
-        return b.build()
+            .build()
     }
 
     private fun imageItem(file: File, durationMs: Long): EditedMediaItem =
