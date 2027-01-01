@@ -16,11 +16,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -45,6 +48,11 @@ fun ExportDialog(vm: StudioViewModel, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var height by remember { mutableIntStateOf(vm.settings.exportHeight) }
     var fps by remember { mutableIntStateOf(vm.settings.exportFps) }
+        var customName by remember { mutableStateOf(state.project.name) }
+    var bitrateMbps by remember { mutableIntStateOf(0) }
+    var useRange by remember { mutableStateOf(false) }
+    var rangeStartSec by remember { mutableStateOf("0") }
+    var rangeEndSec by remember { mutableStateOf(((state.project.durationMs / 1000L).coerceAtLeast(1L)).toString()) }
     val running = ex is ExportManager.State.Running
 
     AlertDialog(
@@ -66,6 +74,46 @@ fun ExportDialog(vm: StudioViewModel, onDismiss: () -> Unit) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Catalogs.FPS_LIST.forEach { f ->
                         XChip("$f fps", fps == f) { fps = f }
+                                        SectionTitle("File name")
+                OutlinedTextField(
+                    value = customName,
+                    onValueChange = { customName = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Project name", color = XMuted, fontSize = 12.sp) },
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
+                )
+                SectionTitle("Bitrate")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "Auto", 6 to "6 Mbps", 12 to "12 Mbps", 20 to "20 Mbps").forEach { (mbps, label) ->
+                        XChip(label, bitrateMbps == mbps) { bitrateMbps = mbps }
+                    }
+                }
+                SectionTitle("Range")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    XChip("Full", !useRange) { useRange = false }
+                    XChip("Custom (sec)", useRange) { useRange = true }
+                }
+                if (useRange) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = rangeStartSec,
+                            onValueChange = { rangeStartSec = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text("Start (s)", fontSize = 11.sp) },
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
+                        )
+                        OutlinedTextField(
+                            value = rangeEndSec,
+                            onValueChange = { rangeEndSec = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text("End (s)", fontSize = 11.sp) },
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
+                        )
+                    }
+                }
                     }
                 }
 
