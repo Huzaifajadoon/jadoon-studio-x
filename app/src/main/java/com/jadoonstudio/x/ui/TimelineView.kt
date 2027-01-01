@@ -1,6 +1,11 @@
 package com.jadoonstudio.x.ui
 
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -41,6 +46,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -302,6 +313,7 @@ private fun ClipBlock(
                 }
             }
     ) {
+                ClipVisualStrip(clip, color)
         Text(
             clip.name,
             Modifier.padding(horizontal = 12.dp, vertical = 4.dp).align(Alignment.CenterStart),
@@ -389,3 +401,58 @@ private fun ClipBlock(
         }
     }
 }
+
+@Composable
+private fun ClipVisualStrip(clip: Clip, color: Color) {
+    val ctx = LocalContext.current
+    if (clip.kind == ClipKind.VIDEO && !clip.uri.isNullOrBlank()) {
+        var thumbs by remember(clip.uri, clip.sourceOffsetMs, clip.durationMs) { mutableStateOf<List<Bitmap>>(emptyList()) }
+        LaunchedEffect(clip.uri, clip.sourceOffsetMs, clip.durationMs) {
+            thumbs = withContext(Dispatchers.IO) {
+                val out = mutableListOf<Bitmap>()
+                val mmr = MediaMetadataRetriever()
+                try {
+                    mmr.setDataSource(ctx, Uri.parse(clip.uri))
+                    val count = 4
+                    for (i in 0 until count) {
+                        val tUs = (clip.sourceOffsetMs + (clip.durationMs * i / count)) * 1000L
+                        val raw = mmr.getFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        if (raw != null) {
+                            out.add(Bitmap.createScaledBitmap(raw, 64, 36, false))
+                            if (raw != out.last()) raw.recycle()
+                        }
+                    }
+                } catch (_: Throwable) {
+                } finally {
+                    runCatching { mmr.release() }
+                }
+                out
+            }
+        }
+        if (thumbs.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().fillMaxHeight().alpha(0.45f)) {
+                thumbs.forEach { bmp ->
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                }
+            }
+        }
+    } else if (clip.kind == ClipKind.AUDIO) {
+        Canvas(Modifier.fillMaxWidth().fillMaxHeight().alpha(0.55f)) {
+            val bars = ((size.width / 6f).toInt()).coerceIn(6, 48)
+            val seed = clip.id.hashCode()
+            val midY = size.height / 2f
+            for (i in 0 until bars) {
+                val hRatio = 0.18f + (kotlin.math.abs((seed * 31 + i * 17) % 100) / 140f)
+                val halfH = midY * hRatio
+                val x = (i + 0.5f) * (size.width / bars)
+                drawLine(color = color, start = Offset(x, midY - halfH), end = Offset(x, midY + halfH), strokeWidth = 2.5f)
+            }
+        }
+    }
+}
+
