@@ -75,6 +75,10 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
             .clip(RoundedCornerShape(12.dp))
             .background(XBg)
     ) {
+        val activeVideoOpacity = project.videoSequence()
+            .firstOrNull { ms >= it.startMs && ms < it.endMs && project.track(it.trackId)?.visible != false }
+            ?.let { interpolate(it, (ms - it.startMs) / 1000f).opacity.coerceIn(0f, 1f) }
+            ?: 1f
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
@@ -83,7 +87,9 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                     player = vm.preview.videoPlayer
                 }
             },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = activeVideoOpacity }
         )
         var stageSize by remember { mutableStateOf(IntSize.Zero) }
         val selectedClip = state.selected

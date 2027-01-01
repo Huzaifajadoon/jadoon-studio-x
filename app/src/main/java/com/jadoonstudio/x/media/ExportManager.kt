@@ -5,7 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.audio.SpeedProvider
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Effect
 import androidx.media3.effect.FrameDropEffect
@@ -45,8 +49,9 @@ import java.io.File
  *  - Custom GLSL ES 2.0 VideoFxShader renders blur, sharpen, vignette, grain,
  *    chroma key, and blend grading curves directly in hardware export.
  *  - Target FPS (24 / 30 / 60) applied via FrameDropEffect when requested.
- *  - Honest remaining limit: per-clip speed remapping is preview-only in Media3 1.5.1.
+ *  - Batch 3A: per-clip speed exported via SpeedProvider; tiltX/tiltY uses 2D skew/foreshorten.
  */
+@OptIn(UnstableApi::class)
 class ExportManager(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -71,8 +76,8 @@ class ExportManager(
         scope.launch(Dispatchers.Main.immediate) {
             state.value = State.Running(0f)
             try {
-                if (project.clips.any { it.speed != 1f }) {
-                    onNote("Note: clip speed is preview-only in Media3 1.5.1 — exporting at original speed")
+                if (project.clips.any { kotlin.math.abs(it.tiltX) > 0.5f || kotlin.math.abs(it.tiltY) > 0.5f }) {
+                    onNote("Note: tiltX/tiltY exports as a 2D skew/foreshorten matrix approximation")
                 }
                 val composition = withContext(Dispatchers.IO) { buildComposition(project, height, fps) }
                 val file = File(context.cacheDir, "export_${System.currentTimeMillis()}.mp4")
@@ -233,36 +238,53 @@ class ExportManager(
         return null
     }
 
-    private fun clipWindow(c: Clip, uri: Uri): MediaItem =
-        MediaItem.Builder()
+    private fun constSpeedProvider(speed: Float): SpeedProvider {
+        val safe = speed.coerceIn(0.1f, 8f)
+        return object : SpeedProvider {
+            override fun getSpeed(timeUs: Long): Float = safe
+            override fun getNextSpeedChangeTimeUs(timeUs: Long): Long = C.TIME_UNSET
+        }
+    }
+
+    private fun clipWindow(c: Clip, uri: Uri): MediaItem {
+        val safeSpeed = c.speed.coerceIn(0.1f, 8f)
+        val srcSpanMs = (c.durationMs * safeSpeed).toLong().coerceAtLeast(1L)
+        return MediaItem.Builder()
             .setUri(uri)
             .setClippingConfiguration(
                 MediaItem.ClippingConfiguration.Builder()
                     .setStartPositionMs(c.sourceOffsetMs)
-                    .setEndPositionMs(c.sourceOffsetMs + c.durationMs)
+                    .setEndPositionMs(c.sourceOffsetMs + srcSpanMs)
                     .build()
             )
             .build()
+    }
 
     private fun videoItem(c: Clip): EditedMediaItem {
         val audioProcessors = mutableListOf<androidx.media3.common.audio.AudioProcessor>()
         val dsp = ClipAudioProcessor.fromClip(c)
         if (!dsp.isNoOp()) audioProcessors.add(dsp)
-        return EditedMediaItem.Builder(clipWindow(c, MediaProbe.uri(c.uri!!)))
+        val b = EditedMediaItem.Builder(clipWindow(c, MediaProbe.uri(c.uri!!)))
             .setEffects(Effects(audioProcessors, EffectsFactory.clipVideoEffects(c)))
             .setRemoveAudio(c.muted || !MediaProbe.hasAudio(context, c.uri!!))
-            .build()
+        if (kotlin.math.abs(c.speed - 1f) > 0.01f) {
+            b.setSpeed(constSpeedProvider(c.speed))
+        }
+        return b.build()
     }
 
     private fun audioItem(c: Clip, uri: Uri): EditedMediaItem {
         val audioProcessors = mutableListOf<androidx.media3.common.audio.AudioProcessor>()
         val dsp = ClipAudioProcessor.fromClip(c)
         if (!dsp.isNoOp()) audioProcessors.add(dsp)
-        return EditedMediaItem.Builder(clipWindow(c, uri))
+        val b = EditedMediaItem.Builder(clipWindow(c, uri))
             .setEffects(Effects(audioProcessors, emptyList()))
             .setRemoveAudio(c.muted)
             .setRemoveVideo(true)
-            .build()
+        if (kotlin.math.abs(c.speed - 1f) > 0.01f) {
+            b.setSpeed(constSpeedProvider(c.speed))
+        }
+        return b.build()
     }
 
     private fun imageItem(file: File, durationMs: Long): EditedMediaItem =

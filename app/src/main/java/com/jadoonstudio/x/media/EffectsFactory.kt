@@ -2,7 +2,13 @@ package com.jadoonstudio.x.media
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import androidx.annotation.OptIn
+import androidx.media3.effect.MatrixTransformation
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.tan
 import androidx.media3.common.Effect
 import androidx.media3.effect.OverlaySettings
 import androidx.media3.common.util.UnstableApi
@@ -87,6 +93,18 @@ object EffectsFactory {
                     .setRotationDegrees(-clip.rotation)
                     .build()
             )
+        }
+        if (abs(clip.tiltX) > 0.5f || abs(clip.tiltY) > 0.5f) {
+            val rx = (clip.tiltX.coerceIn(-60f, 60f) * PI / 180.0).toFloat()
+            val ry = (clip.tiltY.coerceIn(-60f, 60f) * PI / 180.0).toFloat()
+            val tiltMatrix = Matrix().apply {
+                postScale(cos(ry).coerceAtLeast(0.25f), cos(rx).coerceAtLeast(0.25f))
+                postSkew(
+                    (tan(ry) * 0.25f).coerceIn(-0.45f, 0.45f),
+                    (tan(rx) * 0.25f).coerceIn(-0.45f, 0.45f)
+                )
+            }
+            out.add(MatrixTransformation { tiltMatrix })
         }
         return out
     }

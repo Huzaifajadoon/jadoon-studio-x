@@ -126,7 +126,7 @@ fun ExportDialog(vm: StudioViewModel, onDismiss: () -> Unit) {
                 }
 
                 Text(
-                    "v1 notes: per-clip speed is preview-only (export keeps original speed); " +
+                    "Export notes: clip speed uses SpeedProvider; tiltX/tiltY uses a 2D skew/foreshorten approximation; " +
                     "frame rate uses 24/25/30/48/50/60 fps when requested; export mixes all sound tracks.",
                     color = XMuted, fontSize = 11.sp, lineHeight = 16.sp
                 )
