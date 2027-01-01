@@ -443,7 +443,7 @@ fun HubScreen(vm: StudioViewModel, onOpenStudio: () -> Unit, onSettings: () -> U
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(p.name.ifBlank { "Untitled" }, color = XText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            Text(p.ratio, color = XLavender, fontSize = 11.sp)
+                            Text("${p.clips} clips", color = XLavender, fontSize = 11.sp)
                         }
                     }
                 }
