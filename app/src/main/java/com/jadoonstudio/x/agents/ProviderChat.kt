@@ -51,6 +51,91 @@ suspend fun Providers.test(
     return "Connected ✓ (${model.ifBlank { "default model" }}) — replied: ${reply.trim().take(40)}"
 }
 
+/**
+ * Fetches live model IDs from the provider's /models endpoint where supported.
+ * OpenAI-compatible: GET {base}/models
+ * Gemini: GET {base}/models (x-goog-api-key header)
+ * Throws IOException with a readable, key-free message on failure.
+ */
+suspend fun Providers.fetchModels(
+    baseUrl: String,
+    kind: ProviderKind,
+    apiKey: String
+): List<String> = withContext(Dispatchers.IO) {
+    val base = baseUrl.trim().trimEnd('/')
+    val isLoopback = base.startsWith("http://127.0.0.1") || base.startsWith("http://localhost")
+    require(apiKey.isNotBlank() || isLoopback) { "API key is empty — add one first" }
+    require(base.startsWith("https://") || base.startsWith("http://")) {
+        "Endpoint must start with https://"
+    }
+    if (kind == ProviderKind.ANTHROPIC) {
+        throw IOException("Anthropic does not expose a public model-list endpoint here — type the model ID manually")
+    }
+    val url = if (base.endsWith("/models")) base else "$base/models"
+    val headers = when (kind) {
+        ProviderKind.GEMINI -> mapOf("x-goog-api-key" to apiKey)
+        else -> if (apiKey.isNotBlank()) mapOf("Authorization" to "Bearer $apiKey") else emptyMap()
+    }
+    val json = getJson(url, headers)
+    val list = mutableListOf<String>()
+    if (kind == ProviderKind.GEMINI) {
+        val arr = json.optJSONArray("models") ?: JSONArray()
+        for (i in 0 until arr.length()) {
+            val name = arr.optJSONObject(i)?.optString("name").orEmpty().removePrefix("models/").trim()
+            if (name.isNotBlank()) list.add(name)
+        }
+    } else {
+        val arr = json.optJSONArray("data") ?: json.optJSONArray("models") ?: JSONArray()
+        for (i in 0 until arr.length()) {
+            val id = arr.optJSONObject(i)?.optString("id")?.ifBlank { null }
+                ?: arr.optJSONObject(i)?.optString("name").orEmpty()
+            if (id.isNotBlank()) list.add(id.trim())
+        }
+    }
+    list.distinct().sorted().take(120)
+}
+
+/** Downloads an optional remote provider-presets JSON array from an HTTPS URL. */
+suspend fun Providers.fetchRemotePresetsJson(jsonUrl: String): String = withContext(Dispatchers.IO) {
+    val clean = jsonUrl.trim()
+    require(clean.startsWith("https://")) { "Remote presets URL must start with https://" }
+    val conn = (URL(clean).openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 10_000
+        readTimeout = 15_000
+        setRequestProperty("Accept", "application/json")
+    }
+    try {
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        if (code !in 200..299) throw IOException("HTTP $code: failed to load remote presets")
+        if (text.isBlank()) throw IOException("Remote presets file was empty")
+        text
+    } finally {
+        conn.disconnect()
+    }
+}
+
+private fun getJson(url: String, headers: Map<String, String>): JSONObject {
+    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 12_000
+        readTimeout = 20_000
+        setRequestProperty("Accept", "application/json")
+        headers.forEach { (k, v) -> setRequestProperty(k, v) }
+    }
+    try {
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        if (code !in 200..299) throw IOException("HTTP $code: ${providerError(text, code)}")
+        return runCatching { JSONObject(text) }.getOrElse { throw IOException("provider reply was not JSON") }
+    } finally {
+        conn.disconnect()
+    }
+}
+
 private fun openAiChat(base: String, model: String, key: String, system: String, user: String): String {
     val url = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
     val body = JSONObject()
