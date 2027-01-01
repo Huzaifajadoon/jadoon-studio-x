@@ -292,8 +292,7 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
             }
         }
         Spacer(Modifier.height(8.dp))
-                if (false) {
-        } else {
+        
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(results, key = { _, s -> s.id }) { i, spec ->
                     Column(
