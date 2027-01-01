@@ -359,10 +359,98 @@ fun HubScreen(vm: StudioViewModel, onOpenStudio: () -> Unit, onSettings: () -> U
                     ) { Text("Download & Import") }
                 }
             },
-            dismissButton = {
+                        dismissButton = {
                 OutlinedButton(onClick = { showUrlDialog = false }, enabled = !running) {
                     Text("Close", color = XText)
                 }
+            }
+        )
+    }
+
+    if (showCreateDialog) {
+        var newName by remember { mutableStateOf("") }
+        var newRatio by remember { mutableStateOf("9:16") }
+        var newFps by remember { mutableStateOf(vm.settings.exportFps) }
+        AlertDialog(
+            onDismissRequest = { showCreateDialog = false },
+            containerColor = XSurface2,
+            title = { Text("Create New Project", color = XText, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = { Text("Project name", color = XMuted, fontSize = 11.sp) },
+                        placeholder = { Text("My Reel", color = XMuted, fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
+                    )
+                    SectionTitle("Aspect Ratio")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Catalogs.RATIOS.forEach { r ->
+                            XChip(r.label, newRatio == r.id) { newRatio = r.id }
+                        }
+                    }
+                    SectionTitle("Frame Rate")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Catalogs.FPS_LIST.forEach { f ->
+                            XChip("$f fps", newFps == f) { newFps = f }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val safeTitle = newName.trim().replace("\"", "'").ifBlank { "Untitled" }
+                        vm.execute("project.new name=\"$safeTitle\" ratio=$newRatio")
+                        vm.execute("project.fps v=$newFps")
+                        showCreateDialog = false
+                        onOpenStudio()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = XCyan, contentColor = XBg)
+                ) { Text("Create", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showCreateDialog = false }) { Text("Cancel", color = XText) }
+            }
+        )
+    }
+
+    if (showBackupPicker) {
+        AlertDialog(
+            onDismissRequest = { showBackupPicker = false },
+            containerColor = XSurface2,
+            title = { Text("Choose Project to Backup", color = XText, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Pick which saved project to export as a portable .jdx.zip file:", color = XMuted, fontSize = 11.sp)
+                    projects.forEach { p ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(XSurface)
+                                .border(1.dp, XLine, RoundedCornerShape(10.dp))
+                                .clickable {
+                                    showBackupPicker = false
+                                    backupTargetId = p.id
+                                    val safeName = p.name.ifBlank { "project" }.replace(Regex("[^A-Za-z0-9_-]"), "_")
+                                    backupLauncher.launch("${safeName}.jdx.zip")
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(p.name.ifBlank { "Untitled" }, color = XText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Text(p.ratio, color = XLavender, fontSize = 11.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                OutlinedButton(onClick = { showBackupPicker = false }) { Text("Cancel", color = XText) }
             }
         )
     }
