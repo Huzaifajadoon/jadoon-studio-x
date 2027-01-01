@@ -155,25 +155,31 @@ object SpecialistAdapters {
         )
     }
 
+        private fun openConnection(req: SpecialistRequest, timeoutMs: Int): HttpURLConnection =
+        (URL(req.url).openConnection() as HttpURLConnection).apply {
+            requestMethod = req.method
+            connectTimeout = timeoutMs
+            readTimeout = timeoutMs
+            req.headers.forEach { (k, v) -> setRequestProperty(k, v) }
+            if (req.jsonBody != null) {
+                doOutput = true
+                outputStream.use { it.write(req.jsonBody.toByteArray(Charsets.UTF_8)) }
+            }
+        }
+
     /** Executes a JSON specialist request off the main thread. */
     fun executeJson(req: SpecialistRequest, timeoutMs: Int = 25_000): SpecialistResult {
         return try {
-            val conn = (URL(req.url).openConnection() as HttpURLConnection).apply {
-                requestMethod = req.method
-                connectTimeout = timeoutMs
-                readTimeout = timeoutMs
-                req.headers.forEach { (k, v) -> setRequestProperty(k, v) }
-                if (req.jsonBody != null) {
-                    doOutput = true
-                    outputStream.use { it.write(req.jsonBody.toByteArray(Charsets.UTF_8)) }
-                }
+            val conn = openConnection(req, timeoutMs)
+            try {
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (code in 200..299) SpecialistResult.Json(body)
+                else SpecialistResult.Error("HTTP $code: ${SecretRedactor.redact(body).take(240)}")
+            } finally {
+                conn.disconnect()
             }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            conn.disconnect()
-            if (code in 200..299) SpecialistResult.Json(body)
-            else SpecialistResult.Error("HTTP $code: ${SecretRedactor.redact(body).take(240)}")
         } catch (e: Exception) {
             SpecialistResult.Error(SecretRedactor.redact(e.message ?: "Request failed").take(240))
         }
@@ -183,32 +189,26 @@ object SpecialistAdapters {
     fun executeAudio(req: SpecialistRequest, outFile: File, timeoutMs: Int = 30_000): SpecialistResult {
         return try {
             outFile.parentFile?.mkdirs()
-            val conn = (URL(req.url).openConnection() as HttpURLConnection).apply {
-                requestMethod = req.method
-                connectTimeout = timeoutMs
-                readTimeout = timeoutMs
-                req.headers.forEach { (k, v) -> setRequestProperty(k, v) }
-                if (req.jsonBody != null) {
-                    doOutput = true
-                    outputStream.use { it.write(req.jsonBody.toByteArray(Charsets.UTF_8)) }
+            val conn = openConnection(req, timeoutMs)
+            try {
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    conn.inputStream.use { input ->
+                        outFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    SpecialistResult.AudioFile(outFile)
+                } else {
+                    val err = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                    SpecialistResult.Error("HTTP $code: ${SecretRedactor.redact(err).take(240)}")
                 }
-            }
-            val code = conn.responseCode
-            if (code in 200..299) {
-                conn.inputStream.use { input ->
-                    outFile.outputStream().use { output -> input.copyTo(output) }
-                }
+            } finally {
                 conn.disconnect()
-                SpecialistResult.AudioFile(outFile)
-            } else {
-                val err = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                conn.disconnect()
-                SpecialistResult.Error("HTTP $code: ${SecretRedactor.redact(err).take(240)}")
             }
         } catch (e: Exception) {
             SpecialistResult.Error(SecretRedactor.redact(e.message ?: "Audio request failed").take(240))
         }
     }
+
         /** TwelveLabs video moment search request (supports baseUrl override). */
     fun buildTwelveLabsSearchRequest(
         apiKey: String,
