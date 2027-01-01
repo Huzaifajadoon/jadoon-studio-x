@@ -215,7 +215,7 @@ class ExportManager(
         val overlays = EffectsFactory.overlayEffects(context, project, outW, outH)
         val compEffects = mutableListOf<Effect>()
         compEffects.addAll(overlays)
-        if (fps in listOf(24, 30, 60)) {
+                if (fps in listOf(24, 25, 30, 48, 50, 60)) {
             compEffects.add(FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat()))
         }
         compEffects.add(Presentation.createForWidthAndHeight(outW, outH, Presentation.LAYOUT_SCALE_TO_FIT))
