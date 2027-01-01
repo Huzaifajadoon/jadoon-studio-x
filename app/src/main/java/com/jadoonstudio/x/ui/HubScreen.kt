@@ -67,15 +67,14 @@ fun HubScreen(vm: StudioViewModel, onOpenStudio: () -> Unit, onSettings: () -> U
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
-        if (uris.isNotEmpty()) {
+                if (uris.isNotEmpty()) {
             if (vm.editorState.value.project.clips.isEmpty()) vm.execute("project.new")
             uris.forEach { uri ->
                 runCatching {
                     context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                vm.execute("import.media uri=\"$uri\"")
             }
-            vm.execute("timeline.ripple")
+            vm.importMediaAsync(uris.map { it.toString() }, rippleVideo = true)
             onOpenStudio()
         }
     }
