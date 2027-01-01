@@ -64,15 +64,8 @@ fun AppRoot(vm: StudioViewModel) {
         }
     }
 
-    // A newly arrived agent plan opens the Agents panel automatically.
-    var seenPlans by remember { mutableIntStateOf(0) }
-    LaunchedEffect(plans) {
-        if (plans.size > seenPlans) {
-            showAgents = true
-            if (screen == "hub") screen = "studio"
-        }
-        seenPlans = plans.size
-    }
+        // Keep legacy plans state observed without auto-popping the hidden Crew UI.
+    LaunchedEffect(plans) { }
 
     BackHandler(enabled = showPalette || showAgents || showExport || screen != "hub") {
         when {
