@@ -317,35 +317,38 @@ private fun ApiAgentsTab(vm: StudioViewModel) {
                         ) {
                             if (!specRunning && apiKey.isNotBlank()) scope.launch {
                                 specRunning = true
+                                                                val effBase = s.baseUrl.ifBlank { selected.baseUrl }
+                                val effModel = modelOverride.ifBlank { selected.model }
                                 val res = withContext(Dispatchers.IO) {
                                     when (selected.id.lowercase()) {
                                         "runway" -> SpecialistAdapters.executeJson(
-                                            SpecialistAdapters.buildRunwayRequest(apiKey, specPrompt, specMediaUrl)
+                                            SpecialistAdapters.buildRunwayRequest(apiKey, specPrompt, specMediaUrl, baseUrl = effBase, model = effModel)
                                         )
                                         "kling" -> SpecialistAdapters.executeJson(
-                                            SpecialistAdapters.buildKlingRequest(apiKey, specPrompt)
+                                            SpecialistAdapters.buildKlingRequest(apiKey, specPrompt, baseUrl = effBase, model = effModel)
                                         )
                                         "elevenlabs" -> {
                                             val outMp3 = File(context.cacheDir, "eleven_${System.currentTimeMillis()}.mp3")
                                             SpecialistAdapters.executeAudio(
-                                                SpecialistAdapters.buildElevenLabsRequest(apiKey, "", specPrompt),
+                                                SpecialistAdapters.buildElevenLabsRequest(apiKey, "", specPrompt, modelId = effModel, baseUrl = effBase),
                                                 outMp3
                                             )
                                         }
                                         "deepgram" -> SpecialistAdapters.executeJson(
-                                            SpecialistAdapters.buildDeepgramUrlRequest(apiKey, specMediaUrl)
+                                            SpecialistAdapters.buildDeepgramUrlRequest(apiKey, specMediaUrl, baseUrl = effBase, model = effModel)
                                         )
                                         "assemblyai" -> SpecialistAdapters.executeJson(
-                                            SpecialistAdapters.buildAssemblyAiRequest(apiKey, specMediaUrl)
+                                            SpecialistAdapters.buildAssemblyAiRequest(apiKey, specMediaUrl, baseUrl = effBase)
                                         )
                                         "twelvelabs" -> SpecialistAdapters.executeJson(
-                                            SpecialistAdapters.buildTwelveLabsSearchRequest(apiKey, specMediaUrl, specPrompt)
+                                            SpecialistAdapters.buildTwelveLabsSearchRequest(apiKey, specMediaUrl, specPrompt, baseUrl = effBase)
                                         )
-                                            else -> SpecialistAdapters.executeJson(
-                                            SpecialistAdapters.buildShotstackRequest(apiKey, specPrompt.ifBlank { "{\"tracks\":[]}" })
+                                        else -> SpecialistAdapters.executeJson(
+                                            SpecialistAdapters.buildShotstackRequest(apiKey, specPrompt.ifBlank { "{\"tracks\":[]}" }, baseUrl = effBase)
                                         )
                                     }
                                 }
+                                
                                 when (res) {
                                     is SpecialistResult.Json -> vm.notify("${selected.label}: ${res.body.take(120)}")
                                     is SpecialistResult.AudioFile -> vm.notify("Saved voiceover: ${res.file.name}")
