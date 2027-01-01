@@ -174,9 +174,14 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                                         else Modifier
                                     )
                             ) {
-                                val family = when (clip.fontFamily.lowercase().trim()) {
-                                    "serif", "playfair", "georgia", "merriweather" -> FontFamily.Serif
-                                    "mono", "monospace", "jetbrains", "code", "courier" -> FontFamily.Monospace
+                                                                val f = clip.fontFamily.lowercase().trim()
+                                val family = when {
+                                    listOf("serif", "playfair", "georgia", "merriweather", "lora", "crimson", "garamond", "baskerville", "cinzel", "times", "libre", "bodoni", "fraunces", "spectral", "bitter").any { f.contains(it) } ->
+                                        FontFamily.Serif
+                                    listOf("mono", "jetbrains", "code", "courier", "fira", "consolas", "inconsolata", "space mono", "ibm plex mono", "typewriter").any { f.contains(it) } ->
+                                        FontFamily.Monospace
+                                    listOf("script", "pacifico", "lobster", "dancing", "caveat", "satisfy", "great vibes", "hand", "cursive", "kalam", "amatic", "shadows").any { f.contains(it) } ->
+                                        FontFamily.Cursive
                                     else -> FontFamily.SansSerif
                                 }
                                 val align = when (clip.textAlign.lowercase()) {
