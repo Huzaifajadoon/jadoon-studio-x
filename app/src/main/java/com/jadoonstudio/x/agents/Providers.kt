@@ -25,8 +25,8 @@ data class ProviderPreset(
 /**
  * The ONLY place authentication exists in Jadoon Studio X: an optional agent
  * API key, stored session-only (or Keystore-encrypted if remembered).
- * Lists 46+ latest 2026 providers spanning free/local, free-tier cloud,
- * frontier paid SOTA, and video/audio editing specialist APIs.
+ * Lists editable provider presets spanning local, cloud,
+ * paid, and video/audio specialist APIs (quotas/limits may change).
  */
 object Providers {
     val presets: List<ProviderPreset> = listOf(
@@ -39,22 +39,22 @@ object Providers {
         ProviderPreset("litellm", "LiteLLM Proxy", "http://127.0.0.1:4000/v1", "gpt-4.1-mini", ProviderKind.OPENAI, BillingGroup.FREE, "Self-hosted", "https://docs.litellm.ai/", "Unified gateway across 100+ LLMs", needsKey = false),
         ProviderPreset("custom", "Custom Webhook (OpenAI API)", "", "", ProviderKind.OPENAI, BillingGroup.FREE, "Custom endpoint", "", "Any OpenAI-compatible REST endpoint", needsKey = false),
 
-        // === FREE TIER / GENEROUS QUOTA CLOUD ===
-        ProviderPreset("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-2.5-flash", ProviderKind.GEMINI, BillingGroup.FREE_LIMIT, "Free tier (1M ctx)", "https://aistudio.google.com/apikey", "Multimodal video/audio/text understanding + fast Flash"),
-        ProviderPreset("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "deepseek/deepseek-r1:free", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "20+ :free models", "https://openrouter.ai/keys", "Single key to 300+ free & paid models with failover"),
-        ProviderPreset("groq", "Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Fast free RPM", "https://console.groq.com/keys", "Ultra-fast LPU inference for real-time editing agents"),
-        ProviderPreset("cerebras", "Cerebras", "https://api.cerebras.ai/v1", "llama-3.3-70b", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "1M tok/day free", "https://cloud.cerebras.ai/", "Wafer-scale high-throughput open models"),
-        ProviderPreset("sambanova", "SambaNova", "https://api.sambanova.ai/v1", "Meta-Llama-3.3-70B-Instruct", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Free tier RPM", "https://cloud.sambanova.ai/apis", "Fast RDU cloud inference"),
-        ProviderPreset("nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Free dev credits", "https://build.nvidia.com/", "Nemotron & Llama hosted NIM endpoints"),
-        ProviderPreset("huggingface", "Hugging Face Router", "https://router.huggingface.co/v1", "Qwen/Qwen2.5-72B-Instruct", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Open-source router", "https://huggingface.co/settings/tokens", "Access open-weight models via one token"),
-        ProviderPreset("cohere", "Cohere", "https://api.cohere.ai/compatibility/v1", "command-r-plus", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Trial key (1K/mo)", "https://dashboard.cohere.com/api-keys", "Command R+ with strong instruction following"),
-        ProviderPreset("qwen", "Alibaba Qwen (DashScope)", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "qwen-plus", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Free starter quota", "https://dashscope.console.aliyun.com/apiKey", "Strong multilingual & coding/command models"),
-        ProviderPreset("zhipu", "Z.ai / Zhipu GLM", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Flash free tier", "https://open.bigmodel.cn/usercenter/apikeys", "Fast GLM-4 Flash / Plus series"),
-        ProviderPreset("siliconflow", "SiliconFlow", "https://api.siliconflow.cn/v1", "deepseek-ai/DeepSeek-V3", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Free small models", "https://cloud.siliconflow.cn/account/ak", "Fast open-weight model hub"),
-        ProviderPreset("chutes", "Chutes AI", "https://llm.chutes.ai/v1", "deepseek-ai/DeepSeek-V3", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Open AI cloud", "https://chutes.ai/", "Decentralized open-model endpoints"),
-        ProviderPreset("cloudflare", "Cloudflare Workers AI", "https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "10K neurons/day", "https://dash.cloudflare.com/", "Edge AI inference (replace ACCOUNT_ID in Base URL)"),
-        ProviderPreset("github", "GitHub Models", "https://models.github.ai/inference", "openai/gpt-4.1-mini", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Check availability", "https://github.com/marketplace/models", "GitHub-hosted endpoint (legacy/account-dependent)"),
-
+                // === CLOUD PROVIDERS (limits may change — check provider dashboard) ===
+        ProviderPreset("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-2.5-flash", ProviderKind.GEMINI, BillingGroup.FREE_LIMIT, "Limits vary", "https://aistudio.google.com/apikey", "Multimodal video/audio/text understanding + fast Flash"),
+        ProviderPreset("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "deepseek/deepseek-r1:free", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Limits vary", "https://openrouter.ai/keys", "Single key to many free & paid models with failover"),
+        ProviderPreset("groq", "Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Limits vary", "https://console.groq.com/keys", "Fast LPU cloud inference"),
+        ProviderPreset("cerebras", "Cerebras", "https://api.cerebras.ai/v1", "llama-3.3-70b", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Limits vary", "https://cloud.cerebras.ai/", "High-throughput open models"),
+        ProviderPreset("sambanova", "SambaNova", "https://api.sambanova.ai/v1", "Meta-Llama-3.3-70B-Instruct", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Limits vary", "https://cloud.sambanova.ai/apis", "Fast RDU cloud inference"),
+        ProviderPreset("nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Limits vary", "https://build.nvidia.com/", "Nemotron & Llama hosted NIM endpoints"),
+        ProviderPreset("huggingface", "Hugging Face Router", "https://router.huggingface.co/v1", "Qwen/Qwen2.5-72B-Instruct", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Limits vary", "https://huggingface.co/settings/tokens", "Access open-weight models via one token"),
+        ProviderPreset("cohere", "Cohere", "https://api.cohere.ai/compatibility/v1", "command-r-plus", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Limits vary", "https://dashboard.cohere.com/api-keys", "Command R+ with strong instruction following"),
+        ProviderPreset("qwen", "Alibaba Qwen (DashScope)", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "qwen-plus", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Limits vary", "https://dashscope.console.aliyun.com/apiKey", "Strong multilingual & coding/command models"),
+        ProviderPreset("zhipu", "Z.ai / Zhipu GLM", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Limits vary", "https://open.bigmodel.cn/usercenter/apikeys", "Fast GLM-4 Flash / Plus series"),
+        ProviderPreset("siliconflow", "SiliconFlow", "https://api.siliconflow.cn/v1", "deepseek-ai/DeepSeek-V3", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Limits vary", "https://cloud.siliconflow.cn/account/ak", "Fast open-weight model hub"),
+        ProviderPreset("chutes", "Chutes AI", "https://llm.chutes.ai/v1", "deepseek-ai/DeepSeek-V3", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Limits vary", "https://chutes.ai/", "Decentralized open-model endpoints"),
+        ProviderPreset("cloudflare", "Cloudflare Workers AI", "https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Limits vary", "https://dash.cloudflare.com/", "Edge AI inference (replace ACCOUNT_ID in Base URL)"),
+        ProviderPreset("github", "GitHub Models", "https://models.github.ai/inference", "openai/gpt-4.1-mini", ProviderKind.OPENAI, BillingGroup.FREE_LIMIT, "Limits vary", "https://github.com/marketplace/models", "GitHub-hosted endpoint (account-dependent)"),
+        
         // === PAID FRONTIER & SOTA (2026) ===
         ProviderPreset("openai", "OpenAI (GPT / Codex)", "https://api.openai.com/v1", "gpt-4.1-mini", ProviderKind.OPENAI, BillingGroup.PAID, "Pay-per-token", "https://platform.openai.com/api-keys", "GPT-4.1 / GPT-4o / o3-mini / Codex editing agents"),
         ProviderPreset("anthropic", "Anthropic Claude", "https://api.anthropic.com/v1", "claude-sonnet-4-20250514", ProviderKind.ANTHROPIC, BillingGroup.PAID, "Pay-per-token", "https://console.anthropic.com/settings/keys", "Top reasoning for multi-step timeline edits & script pacing"),
