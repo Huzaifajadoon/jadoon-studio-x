@@ -189,13 +189,13 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
 
                 2 -> { // Text & Shape
                     if (clip.kind == ClipKind.TEXT) {
-                        var text by remember(clip.id, clip.text) { mutableStateOf(clip.text) }
+                                                var text by remember(id) { mutableStateOf(clip.text) }
                         OutlinedTextField(
                             value = text,
-                            onValueChange = { text = it },
+                            onValueChange = { next -> text = next; vm.execute("clip.text id=$id text=\"${next.replace("\"", "'")}\"") },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Text (tap ✓ to apply)", fontSize = 11.sp) },
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine),
+                            label = { Text("Text (auto-saves as you type)", fontSize = 11.sp) },
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine),
                             trailingIcon = {
                                 IconAction(Icons.Default.Check, "Apply text", tint = XLavender) {
                                     vm.execute("clip.text id=$id text=\"${text.replace("\"", "'")}\"")
