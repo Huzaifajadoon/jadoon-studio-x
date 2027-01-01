@@ -153,15 +153,22 @@ class Engine(internal val host: EngineHost) {
         }
     }
 
-    internal fun resolveClip(p: Parsed): Clip? {
+        internal fun resolveClip(p: Parsed): Clip? {
         val q = p.str("id", p.positional)
+        val trackFilter = p.str("track").trim()
+        val pickIndex = p.l("n", 1L).toInt().coerceAtLeast(1) - 1
+        val pickLast = p.b("last", false)
         val proj = state.project
         if (q.isNotBlank()) {
             proj.clips.firstOrNull { it.id == q }?.let { return it }
             proj.clips.firstOrNull { it.id.startsWith(q) }?.let { return it }
-            proj.clips.firstOrNull { it.name.equals(q, ignoreCase = true) }?.let { return it }
-            proj.clips.firstOrNull { it.name.contains(q, ignoreCase = true) }?.let { return it }
-            return null
+            val pool = proj.clips
+                .filter { trackFilter.isBlank() || it.trackId.equals(trackFilter, ignoreCase = true) }
+                .sortedBy { it.startMs }
+            val exact = pool.filter { it.name.equals(q, ignoreCase = true) }
+            val matches = exact.ifEmpty { pool.filter { it.name.contains(q, ignoreCase = true) } }
+            if (matches.isEmpty()) return null
+            return if (pickLast) matches.last() else matches.getOrNull(pickIndex) ?: matches.last()
         }
         return state.selected
     }
