@@ -89,8 +89,23 @@ object LutBitmap {
         var gg = g
         var bb = b
 
-        // 1. Named LUT look
-        Luts.find(lut)?.let {
+                // 1. Named LUT look or imported .cube file
+        if (lut.startsWith("cube:")) {
+            val path = lut.removePrefix("cube:")
+            val entry = customCubes[path] ?: run {
+                val f = java.io.File(path)
+                if (f.exists() && loadCubeFile(path, f)) customCubes[path] else null
+            }
+            if (entry != null) {
+                val (n, data) = entry
+                val ri = (rr.coerceIn(0f, 1f) * (n - 1)).toInt()
+                val gi = (gg.coerceIn(0f, 1f) * (n - 1)).toInt()
+                val bi = (bb.coerceIn(0f, 1f) * (n - 1)).toInt()
+                val idx = ((bi * n + gi) * n + ri) * 3
+                rr = data[idx]; gg = data[idx + 1]; bb = data[idx + 2]
+            }
+        } else Luts.find(lut)?.let {
+
             val o = Luts.apply(it, rr, gg, bb)
             rr = o[0]; gg = o[1]; bb = o[2]
         }
