@@ -119,6 +119,7 @@ data class Clip(
     val tiltY: Float = 0f,
     // Grouping / keyframes
     val groupId: String? = null,
+    val isCaption: Boolean = false,
     val kfCurve: List<Float> = listOf(0.42f, 0f, 0.58f, 1f),
     val kfs: List<Keyframe> = emptyList()
 ) {
