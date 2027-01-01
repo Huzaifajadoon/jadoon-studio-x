@@ -92,6 +92,7 @@ object LutBitmap {
                 gg = (gg - 0.5f) * 1.22f + 0.5f
                 bb = (bb - 0.5f) * 1.22f + 0.5f
             }
+        }
                     val catalogFx = if (fxPreset.isNotBlank() && fxPreset != "none") Catalogs.findFx(fxPreset) else null
         if (catalogFx != null) {
             val k = (catalogFx.level / 5f).coerceIn(0.2f, 1f)
@@ -155,8 +156,6 @@ object LutBitmap {
                     bb = (bb * (1f + 0.12f * k)).coerceIn(0f, 1f)
                 }
             }
-        }
-        
         }
 
         // 3. Hue rotation (Rodrigues luminance-preserving matrix)
