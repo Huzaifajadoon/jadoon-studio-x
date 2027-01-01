@@ -24,12 +24,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import android.Manifest
 import android.graphics.Bitmap
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
+import android.content.Context
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
 import android.os.Build
 import java.io.File
@@ -50,6 +55,7 @@ import com.jadoonstudio.x.media.AutoCaptions
 import com.jadoonstudio.x.media.FrameGrab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val SWATCHES = listOf("#FFFFFF", "#07030D", "#9B5CFF", "#D6BCFF", "#34D399", "#FBBF24", "#F87171", "#38BDF8")
@@ -65,6 +71,7 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
     val tabs = listOf("Transform", "Color & FX", "Text", "Crop & Mask", "Audio & SFX", "Motion", "Actions")
     var tab by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showScope by remember { mutableStateOf(false) }
     var liveFrame by remember { mutableStateOf<Bitmap?>(null) }
     var isDictating by remember { mutableStateOf(false) }
@@ -355,7 +362,25 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                     CommandSlider(vm, "High (Air)", clip.eqHigh, -12f..12f, { "${it.toInt()} dB" }) { "audio.eq id=$id high=$it" }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         PillButton("Duck BGM", accent = true) { vm.execute("audio.duck level=0.35") }
-                        PillButton("Normalize -14") { vm.execute("audio.normalize id=$id target=-14") }
+                                                PillButton("Normalize -14") {
+                            val u = clip.uri
+                            if (u.isNullOrBlank()) {
+                                vm.execute("audio.normalize id=$id target=-14")
+                            } else {
+                                vm.notify("Measuring loudness...")
+                                scope.launch {
+                                    val gain = withContext(Dispatchers.IO) {
+                                        measureRmsGain(context, u, clip.sourceOffsetMs, clip.durationMs, -14f)
+                                    }
+                                    if (gain != null) {
+                                        vm.execute("clip.volume id=$id v=${"%.2f".format(gain)}")
+                                        vm.notify("Normalized to ~-14 dBFS (${"%.2f".format(gain)}x)")
+                                    } else {
+                                        vm.execute("audio.normalize id=$id target=-14")
+                                    }
+                                }
+                            }
+                        }
                     }
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         PillButton(
