@@ -160,6 +160,7 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             cameraDistance = 12f * density
                             alpha = xf.opacity.coerceIn(0f, 1f)
                         }
+                        clip.name
                     when (clip.kind) {
                         ClipKind.TEXT -> {
                             val fontPx = clip.fontSizeSp * stageSize.height / OverlayBitmaps.DESIGN_HEIGHT
