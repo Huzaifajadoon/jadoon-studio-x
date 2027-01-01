@@ -259,7 +259,7 @@ class Engine(internal val host: EngineHost) {
             "audio.duck", "audio.normalize", "sfx.add",
             "track.add", "track.rename", "track.toggle", "track.lock", "track.delete",
             "timeline.ripple", "timeline.snap", "timeline.beats",
-            "marker.add", "marker.clear",
+            "marker.add", "marker.delete", "marker.clear",
             "captions.import", "captions.script", "captions.style", "captions.shift"
         )
     }
