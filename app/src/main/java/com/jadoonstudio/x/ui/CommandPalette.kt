@@ -45,6 +45,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.jadoonstudio.x.media.AutoCaptions
 import com.jadoonstudio.x.StudioViewModel
 import com.jadoonstudio.x.core.Catalogs
 import com.jadoonstudio.x.core.CommandParser
@@ -70,6 +77,34 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
     val results = remember(query) { CommandRegistry.search(query) }
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(query) { selected = 0 }
+        val context = LocalContext.current
+    var isListening by remember { mutableStateOf(false) }
+    var recognizer by remember { mutableStateOf<android.speech.SpeechRecognizer?>(null) }
+    fun startVoice() {
+        isListening = true
+        recognizer?.destroy()
+        recognizer = AutoCaptions.listenOnce(
+            context = context,
+            onResult = { spoken ->
+                isListening = false
+                if (spoken.isNotBlank()) {
+                    nlMode = true
+                    query = spoken
+                }
+            },
+            onError = { msg ->
+                isListening = false
+                outputOk = false
+                outputLine = msg
+            }
+        )
+    }
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoice() else {
+            outputOk = false
+            outputLine = "Microphone permission required for voice commands"
+        }
+    }
 
     fun autocomplete(current: String): String {
         val trimmed = current.trimStart()
@@ -196,9 +231,21 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
                     color = XMuted, fontSize = 13.sp
                 )
             },
-            singleLine = true,
-            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XCyan, unfocusedBorderColor = XLine)
+                        singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XCyan, unfocusedBorderColor = XLine),
+            trailingIcon = {
+                XChip(if (isListening) "…" else "Mic", isListening) {
+                    if (isListening) {
+                        recognizer?.cancel()
+                        isListening = false
+                    } else {
+                        val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        if (ok) startVoice() else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }
+            }
         )
+ )
         if (outputLine.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
             Box(
