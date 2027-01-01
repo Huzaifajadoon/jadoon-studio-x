@@ -247,6 +247,40 @@ fun SettingsScreen(vm: StudioViewModel, onBack: () -> Unit) {
                 EmptyHint("Jadoon Local is selected: all 14 agents run on free deterministic local brains and the offline natural-language translator. No key, no network, no login.")
             }
 
+                        SectionTitle("Remote provider presets (optional)")
+            OutlinedTextField(
+                value = remoteUrl,
+                onValueChange = { remoteUrl = it; s.remotePresetsUrl = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Presets JSON URL (https://…)", fontSize = 11.sp) },
+                placeholder = { Text("Optional — leave blank to use built-in defaults", color = XMuted, fontSize = 12.sp) },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XCyan, unfocusedBorderColor = XLine)
+            )
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        syncingPresets = true
+                        val res = runCatching {
+                            val raw = Providers.fetchRemotePresetsJson(remoteUrl)
+                            val count = Providers.applyRemoteJson(raw)
+                            if (count > 0) {
+                                s.remotePresetsJson = raw
+                                presetsVersion++
+                            }
+                            count
+                        }
+                        res.onSuccess { count ->
+                            vm.notify(if (count > 0) "Synced $count preset(s)" else "No valid presets in JSON — using built-in defaults")
+                        }.onFailure { err ->
+                            vm.notify("Sync failed: ${SecretRedactor.redact(err.message.orEmpty()).take(120)} — using offline defaults")
+                        }
+                        syncingPresets = false
+                    }
+                },
+                enabled = !syncingPresets && remoteUrl.isNotBlank()
+            ) { Text(if (syncingPresets) "Syncing…" else "Sync Presets", color = XLavender, fontSize = 12.sp) }
+
             SectionTitle("Export defaults")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(480, 720, 1080, 2160).forEach { h ->
