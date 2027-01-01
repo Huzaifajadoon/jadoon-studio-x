@@ -1,6 +1,7 @@
 package com.jadoonstudio.x.ui
 
-import android.content.Intent
+import android.content.Inten
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,7 +63,7 @@ fun ExportDialog(vm: StudioViewModel, onDismiss: () -> Unit) {
                     }
                 }
                 SectionTitle("Frame rate")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Catalogs.FPS_LIST.forEach { f ->
                         XChip("$f fps", fps == f) { fps = f }
                     }
