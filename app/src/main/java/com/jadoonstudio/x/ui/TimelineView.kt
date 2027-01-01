@@ -1,5 +1,8 @@
 package com.jadoonstudio.x.ui
 
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -441,18 +444,95 @@ private fun ClipVisualStrip(clip: Clip, color: Color) {
                 }
             }
         }
-    } else if (clip.kind == ClipKind.AUDIO) {
-        Canvas(Modifier.fillMaxWidth().fillMaxHeight().alpha(0.55f)) {
-            val bars = ((size.width / 6f).toInt()).coerceIn(6, 48)
-            val seed = clip.id.hashCode()
+        } else if (clip.kind == ClipKind.AUDIO && !clip.uri.isNullOrBlank()) {
+        var peaks by remember(clip.uri, clip.sourceOffsetMs, clip.durationMs) { mutableStateOf<List<Float>>(emptyList()) }
+        LaunchedEffect(clip.uri, clip.sourceOffsetMs, clip.durationMs) {
+            peaks = withContext(Dispatchers.IO) {
+                decodeAudioPeaks(ctx, clip.uri!!, clip.sourceOffsetMs, clip.durationMs, 40)
+            }
+        }
+        Canvas(Modifier.fillMaxWidth().fillMaxHeight().alpha(0.6f)) {
+            val bars = if (peaks.isNotEmpty()) peaks.size else ((size.width / 6f).toInt()).coerceIn(6, 40)
             val midY = size.height / 2f
             for (i in 0 until bars) {
-                val hRatio = 0.18f + (kotlin.math.abs((seed * 31 + i * 17) % 100) / 140f)
+                val hRatio = if (peaks.isNotEmpty()) peaks[i].coerceIn(0.08f, 0.95f) else 0.12f
                 val halfH = midY * hRatio
                 val x = (i + 0.5f) * (size.width / bars)
                 drawLine(color = color, start = Offset(x, midY - halfH), end = Offset(x, midY + halfH), strokeWidth = 2.5f)
             }
         }
+    }
+}
+
+private fun decodeAudioPeaks(ctx: android.content.Context, uriStr: String, offsetMs: Long, durMs: Long, buckets: Int): List<Float> {
+    val ext = MediaExtractor()
+    var codec: MediaCodec? = null
+    return try {
+        ext.setDataSource(ctx, Uri.parse(uriStr), null)
+        var trackIdx = -1
+        var mime = ""
+        for (i in 0 until ext.trackCount) {
+            val fmt = ext.getTrackFormat(i)
+            val m = fmt.getString(MediaFormat.KEY_MIME) ?: continue
+            if (m.startsWith("audio/")) { trackIdx = i; mime = m; break }
+        }
+        if (trackIdx < 0) return emptyList()
+        ext.selectTrack(trackIdx)
+        ext.seekTo(offsetMs * 1000L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+        codec = MediaCodec.createDecoderByType(mime).apply {
+            configure(ext.getTrackFormat(trackIdx), null, null, 0)
+            start()
+        }
+        val info = MediaCodec.BufferInfo()
+        val endUs = (offsetMs + durMs.coerceAtLeast(500L)) * 1000L
+        val peaks = FloatArray(buckets)
+        var inputDone = false
+        var outputDone = false
+        var guard = 0
+        while (!outputDone && guard++ < 1200) {
+            if (!inputDone) {
+                val inIdx = codec.dequeueInputBuffer(3_000L)
+                if (inIdx >= 0) {
+                    val buf = codec.getInputBuffer(inIdx)!!
+                    val read = ext.readSampleData(buf, 0)
+                    val pts = ext.sampleTime
+                    if (read < 0 || pts > endUs) {
+                        codec.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    } else {
+                        codec.queueInputBuffer(inIdx, 0, read, pts, 0)
+                        ext.advance()
+                    }
+                }
+            }
+            val outIdx = codec.dequeueOutputBuffer(info, 3_000L)
+            if (outIdx >= 0) {
+                if (info.size > 0) {
+                    val frac = ((info.presentationTimeUs / 1000L - offsetMs).toFloat() / durMs.coerceAtLeast(1L)).coerceIn(0f, 0.999f)
+                    val bIdx = (frac * buckets).toInt()
+                    val outBuf = codec.getOutputBuffer(outIdx)!!
+                    outBuf.position(info.offset)
+                    outBuf.limit(info.offset + info.size)
+                    val sBuf = outBuf.order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                    var maxAmp = 0f
+                    var step = 0
+                    while (sBuf.hasRemaining()) {
+                        val v = kotlin.math.abs(sBuf.get().toInt()) / 32768f
+                        if (step++ % 16 == 0 && v > maxAmp) maxAmp = v
+                    }
+                    if (maxAmp > peaks[bIdx]) peaks[bIdx] = maxAmp
+                }
+                codec.releaseOutputBuffer(outIdx, false)
+                if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true
+            }
+        }
+        peaks.toList()
+    } catch (_: Throwable) {
+        emptyList()
+    } finally {
+        runCatching { codec?.stop() }
+        runCatching { codec?.release() }
+        runCatching { ext.release() }
     }
 }
 
