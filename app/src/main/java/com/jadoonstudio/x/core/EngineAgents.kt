@@ -30,7 +30,7 @@ internal fun Engine.agentMiscCmd(verb: String, p: Parsed): CmdResult {
                     trackId = ensureTrack(track, ClipKind.TEXT), kind = ClipKind.TEXT,
                     name = "Caption ${cue.index}", startMs = cue.startMs,
                     durationMs = cue.endMs - cue.startMs, text = cue.text,
-                    fontSizeSp = p.f("size", 22f)
+                    fontSizeSp = p.f("size", 22f), isCaption = true
                 )
             }
             mutate { it.copy(clips = it.clips + clips) }
