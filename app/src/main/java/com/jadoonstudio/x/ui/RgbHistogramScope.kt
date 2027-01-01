@@ -170,7 +170,7 @@ fun RgbHistogramScope(
             drawChannel(hist.luma, XText.copy(alpha = 0.4f), 1.5f)
             drawChannel(hist.r, XRed.copy(alpha = 0.8f), 2f)
             drawChannel(hist.g, XGreen.copy(alpha = 0.8f), 2f)
-            drawChannel(hist.b, Color(0xCC38BDF8), 2f)
+            drawChannel(hist.b, XScopeBlue, 2f)
         }
     }
 }
