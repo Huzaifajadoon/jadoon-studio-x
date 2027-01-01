@@ -67,7 +67,7 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
     var historyIdx by remember { mutableIntStateOf(-1) }
     val state by vm.editorState.collectAsState()
     val focus = remember { FocusRequester() }
-    val results = remember(query) { CommandRegistry.search(query).take(40) }
+    val results = remember(query) { CommandRegistry.search(query) }
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(query) { selected = 0 }
 
