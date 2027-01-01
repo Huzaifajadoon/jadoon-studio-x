@@ -91,7 +91,7 @@ internal fun localSummary(role: String, cmds: List<String>, p: Project): String 
     "scriptwriter" -> "Hook → story → CTA script written into captions and project metadata."
     "storyboard" -> "${cmds.size} scene cards laid across the timeline."
     "cutter" -> "Pacing pass: gaps closed, long takes split (${cmds.size} steps)."
-    "colorist" -> "Look applied to ${cmds.size} clip(s). 36 looks available via clip.color lut=…"
+    "colorist" -> "Look applied to ${cmds.size} clip(s). 101 looks available via clip.color lut=…"
     "motion" -> "Fades / keyframe motion added to ${cmds.size} target(s)."
     "typography" -> "Titles styled for readability; captions restyled in one shot."
     "captions" -> "Captions spread across ${p.durationMs}ms and styled."
