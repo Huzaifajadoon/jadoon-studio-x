@@ -218,6 +218,35 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
             mutateClip(c.id) { it.copy(kfs = emptyList()) }
             return ok("Keyframes cleared")
         }
+                "kf.list" -> {
+            val c = needClip(p)
+            if (c.kfs.isEmpty()) return ok("No keyframes on '${c.name}'")
+            return ok(c.kfs.joinToString("; ") { "${it.timeSec}s x=${it.x} y=${it.y} s=${it.scale} r=${it.rotation} o=${it.opacity}" })
+        }
+        "kf.remove" -> {
+            val c = needClip(p)
+            if (isLocked(c)) return err("track '${c.trackId}' is locked")
+            val at = p.l("at", (state.playheadMs - c.startMs).coerceAtLeast(0L)) / 1000f
+            val next = c.kfs.filterNot { kotlin.math.abs(it.timeSec - at) < 0.05f }
+            if (next.size == c.kfs.size) return err("no keyframe near ${at}s")
+            mutate { pr -> pr.copy(clips = pr.clips.map { if (it === c) it.copy(kfs = next) else it }) }
+            return ok("Removed keyframe near ${at}s")
+        }
+        "kf.update" -> {
+            val c = needClip(p)
+            if (isLocked(c)) return err("track '${c.trackId}' is locked")
+            val at = p.l("at", (state.playheadMs - c.startMs).coerceAtLeast(0L)) / 1000f
+            val old = c.kfs.minByOrNull { kotlin.math.abs(it.timeSec - at) }
+                ?.takeIf { kotlin.math.abs(it.timeSec - at) < 0.2f }
+                ?: return err("no keyframe near ${at}s")
+            val updated = old.copy(
+                x = p.f("x", old.x), y = p.f("y", old.y),
+                scale = p.f("scale", old.scale), rotation = p.f("rot", old.rotation),
+                opacity = p.f("opacity", old.opacity)
+            )
+            mutate { pr -> pr.copy(clips = pr.clips.map { if (it === c) it.copy(kfs = (it.kfs.filterNot { k -> k === old } + updated).sortedBy { k -> k.timeSec }) else it }) }
+            return ok("Updated keyframe at ${updated.timeSec}s")
+        }
         "kf.easing" -> {
             val c = needClip(p)
             val rawCurve = p.str("curve", "").trim()
