@@ -78,8 +78,13 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
     var safeMode by remember { mutableStateOf(vm.settings.safeZoneMode) }
 
     Box(
-        modifier
-            .fillMaxWidth()
+            Box(
+        modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
+    ) {
+    Box(
+        Modifier
+            .heightIn(max = 260.dp)
             .aspectRatio(project.ratioW.toFloat() / project.ratioH)
             .clip(RoundedCornerShape(12.dp))
             .background(XBg)
@@ -389,5 +394,6 @@ private fun parseBlendMode(mode: String): BlendMode = when (mode.lowercase().tri
     "color" -> BlendMode.Color
     "luminosity" -> BlendMode.Luminosity
     else -> BlendMode.SrcOver
-}
+    }
+ }
 
