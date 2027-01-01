@@ -44,6 +44,7 @@ import com.jadoonstudio.x.core.Luts
 import com.jadoonstudio.x.media.AutoCaptions
 import com.jadoonstudio.x.media.FrameGrab
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private val SWATCHES = listOf("#FFFFFF", "#07030D", "#9B5CFF", "#D6BCFF", "#34D399", "#FBBF24", "#F87171", "#38BDF8")
@@ -189,13 +190,21 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
 
                 2 -> { // Text & Shape
                     if (clip.kind == ClipKind.TEXT) {
-                                                var text by remember(id) { mutableStateOf(clip.text) }
+                        var text by remember(id) { mutableStateOf(clip.text) }
+                        LaunchedEffect(id, clip.text) {
+                            if (text != clip.text) text = clip.text
+                        }
+                        LaunchedEffect(id, text) {
+                            if (text == clip.text) return@LaunchedEffect
+                            delay(450)
+                            vm.execute("clip.text id=$id text=\"${text.replace("\"", "'")}\"")
+                        }
                         OutlinedTextField(
                             value = text,
-                            onValueChange = { next -> text = next; vm.execute("clip.text id=$id text=\"${next.replace("\"", "'")}\"") },
+                            onValueChange = { next -> text = next },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Text (auto-saves as you type)", fontSize = 11.sp) },
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine),
+                            label = { Text("Text (auto-saves after pause)", fontSize = 11.sp) },
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine),
                             trailingIcon = {
                                 IconAction(Icons.Default.Check, "Apply text", tint = XLavender) {
                                     vm.execute("clip.text id=$id text=\"${text.replace("\"", "'")}\"")
@@ -305,12 +314,11 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             XChip(tr.label, clip.transitionIn == tr.id) { vm.execute("clip.transition id=$id in=${tr.id}") }
                         }
                     }
-                                        SectionTitle("Exit Transition (101)")
+                    SectionTitle("Exit Transition (101)")
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Catalogs.TRANSITIONS.forEach { tr ->
-                            val trId = tr.label.lowercase().replace(" ", "-")
-                            XChip(tr.label, clip.transitionOut.equals(trId, ignoreCase = true)) {
-                                vm.execute("clip.transition id=$id out=$trId")
+                            XChip(tr.label, clip.transitionOut == tr.id) {
+                                vm.execute("clip.transition id=$id out=${tr.id}")
                             }
                         }
                     }

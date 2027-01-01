@@ -124,19 +124,19 @@ object CommandRegistry {
         // Transform, Blend, Mask, Crop
         CommandSpec("clip.transform", "Transform", "Position, scale, rotate, opacity, flip", "id= x= y= scale= rot= opacity= fliph= flipv=", "clip.transform scale=1.2 rot=5"),
         CommandSpec("clip.crop", "Transform", "Crop edges in percent 0–45", "id= t= b= l= r=", "clip.crop l=10 r=10"),
-        CommandSpec("clip.blend", "Transform", "Set blend mode (16 modes)", "id= mode=", "clip.blend mode=screen"),
-        CommandSpec("clip.mask", "Transform", "Apply shape mask + feather & radius", "id= shape= feather= radius=", "clip.mask shape=circle feather=8"),
-        CommandSpec("clip.shape", "Transform", "Set vector shape type (16) and fill color", "id= type= color= radius=", "clip.shape type=star color=#9B5CFF"),
+        CommandSpec("clip.blend", "Transform", "Set blend mode (16 modes)", "id= mode=source-over|multiply|screen|overlay|darken|lighten|color-dodge|color-burn|hard-light|soft-light|difference|exclusion|hue|saturation|color|luminosity", "clip.blend mode=screen"),
+        CommandSpec("clip.mask", "Transform", "Apply shape mask + feather & radius", "id= shape=none|circle|ellipse|roundrect|diamond|triangle|hexagon|star|heart|inset feather=0..40 radius=0..120", "clip.mask shape=circle feather=8"),
+        CommandSpec("clip.shape", "Transform", "Set vector shape type (16) and fill color", "id= type=rect|roundrect|circle|ellipse|triangle|diamond|pentagon|hexagon|octagon|star|heart|arrow|badge|pill|frame|cross color= radius=0..120", "clip.shape type=star color=#9B5CFF"),
         // Text & Typography
-        CommandSpec("clip.text", "Text", "Edit text, font (104), size, weight, color, glow, stroke, pill", "id= text= font= color= size= weight= bold= align= spacing= lineheight= shadow= glow= glowcolor= stroke= strokecolor= bg=", "clip.text text=\"Title\" font=Anton color=#FFFFFF size=52 glow=24"),
+        CommandSpec("clip.text", "Text", "Edit text, font (104), size, weight, color, glow, stroke, pill", "id= text= font= color= size=8..160 weight=300..900 bold=true|false align=left|center|right spacing=-4..24 lineheight=0.8..2.5 shadow=0..60 glow=0..60 glowcolor= stroke=0..12 strokecolor= bg=", "clip.text text=\"Title\" font=Anton color=#FFFFFF size=52 glow=24"),
         // Color & VFX
-        CommandSpec("clip.color", "Color & FX", "Apply LUT (101 presets) + brightness/contrast/sat/temp/tint", "id= lut= brightness= contrast= saturation= temp= tint=", "clip.color lut=cinema-pro contrast=1.15"),
-        CommandSpec("clip.vfx", "Color & FX", "Set hue, blur, vignette, sharpen & film grain", "id= hue= blur= vignette= sharpen= grain=", "clip.vfx vignette=35 grain=12"),
+        CommandSpec("clip.color", "Color & FX", "Apply LUT (101 presets) + brightness/contrast/sat/temp/tint", "id= lut= brightness=0.2..2.5 contrast=0.2..2.5 saturation=0..3 temp=-100..100 tint=-100..100", "clip.color lut=cinema-pro contrast=1.15"),
+        CommandSpec("clip.vfx", "Color & FX", "Set hue, blur, vignette, sharpen & film grain", "id= hue=-180..180 blur=0..20 vignette=0..100 sharpen=0..100 grain=0..100", "clip.vfx vignette=35 grain=12"),
         CommandSpec("clip.fx", "Color & FX", "Apply FX preset (100 presets)", "id= preset=", "clip.fx preset=rgb-split-mid"),
-        CommandSpec("clip.chroma", "Color & FX", "Chroma key green/blue screen removal", "id= on= hex= tol= feather= spill=", "clip.chroma on=true hex=#00FF00 tol=38"),
+        CommandSpec("clip.chroma", "Color & FX", "Chroma key green/blue screen removal", "id= on=true|false hex= tol=1..100 feather=0..50 spill=0..100", "clip.chroma on=true hex=#00FF00 tol=38"),
         // Transitions, Animation & Motion
-        CommandSpec("clip.transition", "Motion", "Set entry/exit transition (101 presets)", "id= in= out= dur=", "clip.transition in=slide-l-smooth dur=500"),
-        CommandSpec("clip.anim", "Motion", "Apply animation style (14 styles)", "id= anim=", "clip.anim anim=pop"),
+        CommandSpec("clip.transition", "Motion", "Set entry/exit transition (101 presets)", "id= in= out= dur=100..3000", "clip.transition in=slide-l-smooth dur=500"),
+        CommandSpec("clip.anim", "Motion", "Apply animation style (14 styles)", "id= anim=none|fade|pop|slide-up|slide-down|slide-left|slide-right|zoom-in|zoom-out|spin|bounce|pulse|tilt-in|glitch", "clip.anim anim=pop"),
         CommandSpec("clip.fade", "Motion", "Fade in/out via opacity keyframes", "id= dir=in|out dur=600", "clip.fade dir=in dur=800"),
         CommandSpec("kf.add", "Motion", "Add keyframe at clip-local seconds", "id= at= x= y= scale= rot= opacity=", "kf.add at=0 scale=1 opacity=0"),
         CommandSpec("kf.clear", "Motion", "Remove all keyframes", "id=", "kf.clear"),

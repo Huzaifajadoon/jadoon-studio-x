@@ -92,7 +92,7 @@ class Crew(
                 pending[plan.id] = plan.copy(summary = "${plan.summary} (Read-only mode — preview only)")
                 onPlan(pending[plan.id]!!)
                 onNote("${plan.title}: Read-Only mode blocked execution (${cmds.size} previewed)")
-            } else if (allAutoAllow && s.hasRemote && source != "free local brain" && allowedCmds.isNotEmpty()) {
+            } else if (allAutoAllow && allowedCmds.isNotEmpty()) {
                 val results = engine.executeBatch(allowedCmds, plan.title)
                 val okCount = results.count { it.ok }
                 onNote("${plan.title} (auto): applied $okCount/${allowedCmds.size} commands — Undo reverts all")
@@ -145,7 +145,7 @@ class Crew(
             
             val allAutoAllow = decisions.isNotEmpty() && decisions.all { it.second == GateDecision.ALLOW }
 
-            if (allAutoAllow && s.hasRemote && cmds != null && allowedCmds.isNotEmpty()) {
+            if (allAutoAllow && allowedCmds.isNotEmpty()) {
                 val results = engine.executeBatch(allowedCmds, plan.title)
                 onNote("🎬 Director (auto): applied ${results.count { it.ok }}/${allowedCmds.size} commands — Undo reverts all")
             } else {

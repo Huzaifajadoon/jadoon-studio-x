@@ -77,6 +77,7 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
         }
         "clip.trim_right" -> {
             val c = needClip(p)
+            if (isLocked(c)) return err("track '${c.trackId}' is locked")
             val at = p.l("at", state.playheadMs)
             if (at <= c.startMs + 40 || at >= c.endMs - 40) return err("playhead must be inside clip")
                         val (leftKfs, _) = splitKeyframes(c, (at - c.startMs) / 1000f)

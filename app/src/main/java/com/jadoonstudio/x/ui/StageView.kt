@@ -100,10 +100,12 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                         var curY = target?.offsetY ?: 0f
                         var curRot = target?.rotation ?: 0f
                         var transformed = false
+                        var childConsumed = false
                         var batchOpen = false
                         try {
                             do {
                                 val event = awaitPointerEvent()
+                                if (event.changes.any { it.isConsumed }) childConsumed = true
                                 val pressed = event.changes.any { it.pressed }
                                 if (target != null && stageSize.width > 0 && stageSize.height > 0) {
                                     val zoom = event.calculateZoom()
@@ -128,7 +130,7 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                                     }
                                 }
                             } while (pressed)
-                            if (!transformed) {
+                            if (!transformed && !childConsumed) {
                                 vm.execute("toggle")
                             }
                         } finally {
@@ -218,6 +220,8 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                         }
                                                 ClipKind.SHAPE -> {
                             if (stageSize.width > 0 && stageSize.height > 0) {
+                                val cacheW = ((stageSize.width + 16) / 32 * 32).coerceAtLeast(32)
+                                val cacheH = ((stageSize.height + 16) / 32 * 32).coerceAtLeast(32)
                                 val shapeBmp = remember(
                                     clip.shapeType,
                                     clip.shapeColorHex,
@@ -226,9 +230,10 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                                     clip.cornerRadius,
                                     clip.mask,
                                     clip.maskFeather,
-                                    stageSize
+                                    cacheW,
+                                    cacheH
                                 ) {
-                                    OverlayBitmaps.shape(clip, stageSize.width, stageSize.height)
+                                    OverlayBitmaps.shape(clip, cacheW, cacheH)
                                 }
                                 androidx.compose.foundation.Image(
                                     bitmap = shapeBmp.asImageBitmap(),

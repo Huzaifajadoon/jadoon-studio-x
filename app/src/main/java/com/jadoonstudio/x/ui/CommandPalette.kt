@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,6 +64,8 @@ import com.jadoonstudio.x.core.Luts
  * or flip to natural-language mode. Full keyboard navigation (arrows/Enter/Tab),
  * persistent inline stdout/stderr output line, and command history.
  */
+private val paletteHistory = mutableStateListOf<String>()
+
 @Composable
 fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
@@ -70,8 +73,10 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
     var selected by remember { mutableIntStateOf(0) }
     var outputLine by remember { mutableStateOf("") }
     var outputOk by remember { mutableStateOf(true) }
-    val history = remember { mutableStateListOf<String>() }
+    val history = paletteHistory
     var historyIdx by remember { mutableIntStateOf(-1) }
+    var tabMatches by remember { mutableStateOf<List<String>>(emptyList()) }
+    var tabIdx by remember { mutableIntStateOf(0) }
     val state by vm.editorState.collectAsState()
     val focus = remember { FocusRequester() }
     val results = remember(query) { CommandRegistry.search(query) }
@@ -80,6 +85,12 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
         val context = LocalContext.current
     var isListening by remember { mutableStateOf(false) }
     var recognizer by remember { mutableStateOf<android.speech.SpeechRecognizer?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            recognizer?.destroy()
+            recognizer = null
+        }
+    }
     fun startVoice() {
         isListening = true
         recognizer?.destroy()
@@ -107,12 +118,25 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
     }
 
     fun autocomplete(current: String): String {
+        if (tabMatches.isNotEmpty() && current == tabMatches[tabIdx % tabMatches.size]) {
+            tabIdx = (tabIdx + 1) % tabMatches.size
+            return tabMatches[tabIdx]
+        }
         val trimmed = current.trimStart()
-        if (trimmed.isEmpty()) return results.firstOrNull()?.id ?: current
+        if (trimmed.isEmpty()) {
+            val matches = results.map { it.id }
+            if (matches.isEmpty()) return current
+            tabMatches = matches; tabIdx = 0
+            return matches[0]
+        }
         val parts = trimmed.split(Regex("\\s+"))
         if (parts.size == 1 && !trimmed.contains("=")) {
-            val match = CommandRegistry.specs.firstOrNull { it.id.startsWith(parts[0], ignoreCase = true) }
-            return match?.id ?: current
+            val matches = CommandRegistry.specs
+                .map { it.id }
+                .filter { it.startsWith(parts[0], ignoreCase = true) }
+            if (matches.isEmpty()) return current
+            tabMatches = matches; tabIdx = 0
+            return matches[0]
         }
         val last = parts.last()
         val prefix = trimmed.dropLast(last.length)
@@ -130,8 +154,14 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
                 "anim" -> Catalogs.ANIMS
                 else -> emptyList()
             }
-            val hit = candidates.firstOrNull { it.startsWith(valPrefix, ignoreCase = true) }
-            if (hit != null) return "$prefix$key=$hit"
+            val matches = candidates
+                .filter { it.startsWith(valPrefix, ignoreCase = true) }
+                .distinct()
+                .map { "$prefix$key=$it" }
+            if (matches.isNotEmpty()) {
+                tabMatches = matches; tabIdx = 0
+                return matches[0]
+            }
         }
         return current
     }
@@ -222,6 +252,10 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
             onValueChange = {
                 query = it
                 if (historyIdx != -1) historyIdx = -1
+                if (tabMatches.isNotEmpty()) {
+                    tabMatches = emptyList()
+                    tabIdx = 0
+                }
             },
             modifier = Modifier.fillMaxWidth().focusRequester(focus),
             placeholder = {

@@ -42,7 +42,7 @@ object Agents {
     fun llmContext(project: com.jadoonstudio.x.core.Project, selectedId: String?): String {
         val catalog = com.jadoonstudio.x.core.CommandRegistry.specs.joinToString("\n") { "${it.id} ${it.args}" }
         val clips = project.clips.joinToString("\n") {
-            "id=${it.id.take(8)} kind=${it.kind} track=${it.trackId} name=\"${it.name}\" start=${it.startMs} dur=${it.durationMs}" +
+            "id=${it.id} kind=${it.kind} track=${it.trackId} name=\"${it.name}\" start=${it.startMs} dur=${it.durationMs}" +
                 (if (it.text.isNotBlank()) " text=\"${it.text.take(40)}\"" else "")
         }
         return buildString {
@@ -50,7 +50,7 @@ object Agents {
             append("\n\nPROJECT: name=\"${project.name}\" ratio=${project.ratioW}:${project.ratioH} durationMs=${project.durationMs}")
             append("\nTRACKS: ").append(project.tracks.joinToString(", ") { "${it.id}${if (it.isAudio) "(audio)" else ""}" })
             append("\nCLIPS:\n").append(if (clips.isBlank()) "(empty)" else clips)
-            append("\nSELECTED: ").append(selectedId?.take(8) ?: "none")
+            append("\nSELECTED: ").append(selectedId ?: "none")
             append("\nPLAYHEAD rules: times are milliseconds. Reply ONLY with command lines, one per line, no prose, no code fences. Use only catalog verbs. Max 24 lines.")
         }
     }

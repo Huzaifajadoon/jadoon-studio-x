@@ -70,7 +70,7 @@ import kotlinx.coroutines.launch
 /**
  * Jadoon AI Studio — the uncluttered mobile command & agent hub.
  * 4 focused tabs:
- *  - Commands: ALL 99 commands with 1-tap Copy Single, Run, Copy Category, Copy All & Copy AI Prompt
+ *  - Commands: ALL 104 commands with 1-tap Copy Single, Run, Copy Category, Copy All & Copy AI Prompt
  *  - Quick Run: Single/multi-line runner (exact commands execute directly; typos repair silently) + Recipes
  *  - AI Crew: 14 specialist agents + Director auto-edit + Plan approval
  *  - API Agents: 55 latest 2026 providers (Free, Free Limit, Paid, Video & Audio AI) + Autonomous Control toggle
