@@ -210,14 +210,26 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                                 )
                             }
                         }
-                        ClipKind.SHAPE -> {
-                            Box(
-                                layer
-                                    .fillMaxWidth(0.4f)
-                                    .aspectRatio(0.4f * project.ratioW / (0.22f * project.ratioH))
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(parseComposeColor(clip.shapeColorHex, XCyan))
-                            )
+                                                ClipKind.SHAPE -> {
+                            if (stageSize.width > 0 && stageSize.height > 0) {
+                                val shapeBmp = remember(
+                                    clip.shapeType,
+                                    clip.shapeColorHex,
+                                    clip.strokeWidth,
+                                    clip.strokeColorHex,
+                                    clip.cornerRadius,
+                                    clip.mask,
+                                    clip.maskFeather,
+                                    stageSize
+                                ) {
+                                    OverlayBitmaps.shape(clip, stageSize.width, stageSize.height)
+                                }
+                                androidx.compose.foundation.Image(
+                                    bitmap = shapeBmp.asImageBitmap(),
+                                    contentDescription = clip.name,
+                                    modifier = layer.fillMaxWidth(0.4f)
+                                )
+                            }
                         }
                         ClipKind.IMAGE -> {
                             val context = LocalContext.current
