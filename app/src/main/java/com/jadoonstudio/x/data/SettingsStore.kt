@@ -102,10 +102,9 @@ class SettingsStore(context: Context) {
         sessionKey = key
         if (rememberKey && key.isNotBlank()) {
             runCatching { prefs.edit().putString("keyBlob", KeyVault.encrypt(key)).apply() }
-        } else if (!rememberKey) {
+                } else if (!rememberKey) {
             prefs.edit().remove("keyBlob").apply()
         }
-            }
     }
 
     var remotePresetsUrl: String
