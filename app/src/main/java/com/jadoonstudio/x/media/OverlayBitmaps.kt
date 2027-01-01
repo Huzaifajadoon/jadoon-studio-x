@@ -49,12 +49,20 @@ object OverlayBitmaps {
     private fun resolveTypeface(family: String, weight: Int, bold: Boolean): Typeface {
         val isBold = bold || weight >= 600
         val style = if (isBold) Typeface.BOLD else Typeface.NORMAL
-        return when (family.lowercase().trim()) {
-            "serif", "playfair", "georgia", "merriweather" -> Typeface.create(Typeface.SERIF, style)
-            "mono", "monospace", "jetbrains", "code", "courier" -> Typeface.create(Typeface.MONOSPACE, style)
-            "condensed", "impact", "anton", "oswald" -> Typeface.create("sans-serif-condensed", style)
-            "display", "black" -> Typeface.create("sans-serif-black", if (bold) Typeface.BOLD else Typeface.NORMAL)
-            "light", "thin" -> Typeface.create("sans-serif-light", Typeface.NORMAL)
+        val f = family.lowercase().trim()
+        return when {
+            listOf("serif", "playfair", "georgia", "merriweather", "lora", "crimson", "garamond", "baskerville", "cinzel", "times", "libre", "bodoni", "fraunces", "spectral", "bitter").any { f.contains(it) } ->
+                Typeface.create(Typeface.SERIF, style)
+            listOf("mono", "jetbrains", "code", "courier", "fira", "consolas", "inconsolata", "space mono", "ibm plex mono", "typewriter").any { f.contains(it) } ->
+                Typeface.create(Typeface.MONOSPACE, style)
+            listOf("script", "pacifico", "lobster", "dancing", "caveat", "satisfy", "great vibes", "hand", "cursive", "kalam", "amatic", "shadows").any { f.contains(it) } ->
+                Typeface.create("cursive", style)
+            listOf("condensed", "impact", "anton", "oswald", "bebas", "narrow", "barlow condensed", "teko", "fjalla", "stint").any { f.contains(it) } ->
+                Typeface.create("sans-serif-condensed", style)
+            listOf("display", "black", "archivo black", "bangers", "alfa", "abril", "syne", "heavy", "ultra").any { f.contains(it) } ->
+                Typeface.create("sans-serif-black", if (bold) Typeface.BOLD else Typeface.NORMAL)
+            listOf("light", "thin", "hairline", "extralight").any { f.contains(it) } ->
+                Typeface.create("sans-serif-light", Typeface.NORMAL)
             else -> Typeface.create(Typeface.SANS_SERIF, style)
         }
     }
