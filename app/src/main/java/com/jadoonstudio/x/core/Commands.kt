@@ -140,6 +140,9 @@ object CommandRegistry {
         CommandSpec("clip.fade", "Motion", "Fade in/out via opacity keyframes", "id= dir=in|out dur=600", "clip.fade dir=in dur=800"),
         CommandSpec("kf.add", "Motion", "Add keyframe at clip-local seconds", "id= at= x= y= scale= rot= opacity=", "kf.add at=0 scale=1 opacity=0"),
         CommandSpec("kf.clear", "Motion", "Remove all keyframes", "id=", "kf.clear"),
+        CommandSpec("kf.list", "Motion", "List keyframes on clip", "id=", "kf.list"),
+        CommandSpec("kf.remove", "Motion", "Remove keyframe at clip-local seconds", "id= at=", "kf.remove at=1.5"),
+        CommandSpec("kf.update", "Motion", "Update keyframe near clip-local seconds", "id= at= x= y= scale= rot= opacity=", "kf.update at=1.5 scale=1.2"),
         CommandSpec("kf.easing", "Motion", "Set keyframe easing preset (10 curves)", "id= preset=smooth|snappy|overshoot|dramatic|spring", "kf.easing preset=smooth"),
         // Audio & SFX
         CommandSpec("audio.preset", "Audio", "Apply audio EQ/mastering preset (100 presets)", "id= preset=", "audio.preset preset=studio-voice-1"),
