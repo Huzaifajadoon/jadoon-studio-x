@@ -397,8 +397,7 @@ private fun ApiAgentsTab(vm: StudioViewModel) {
     var specPrompt by remember { mutableStateOf("") }
     var specMediaUrl by remember { mutableStateOf("") }
     var specRunning by remember { mutableStateOf(false) }
-    val specialistIds = remember { setOf("runway", "kling", "elevenlabs", "deepgram", "assemblyai", "shotstack") }
-
+    val specialistIds = remember { setOf("runway", "kling", "elevenlabs", "deepgram", "assemblyai", "shotstack", "twelvelabs") }
     val selected = Providers.preset(selectedId)
     val list = remember(group) { Providers.byGroup(group) }
 
