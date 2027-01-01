@@ -1,6 +1,7 @@
 package com.jadoonstudio.x.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -215,12 +216,12 @@ model = ""; s.model = ""
                     XChip(if (h == 2160) "4K" else "${h}p", height == h) { height = h; s.exportHeight = h }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Catalogs.FPS_LIST.forEach { f ->
                     XChip("$f fps", fps == f) { fps = f; s.exportFps = f }
                 }
             }
-            Text("Frame rate follows the source/encoder in v1 — the fps default is a hint.", color = XMuted, fontSize = 11.sp)
+                        Text("Default frame rate (24/25/30/48/50/60 fps) is applied during export.", color = XMuted, fontSize = 11.sp)
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(
