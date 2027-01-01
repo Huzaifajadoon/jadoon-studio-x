@@ -222,7 +222,8 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                         sourceFrame = liveFrame,
                         selectedLut = clip.lut,
                         onSelect = { lutId -> vm.execute("clip.color id=$id lut=$lutId") }
-                                            val lutPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                        )
+                        val lutPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> 
                         if (uri != null) {
                             runCatching {
                                 val dir = File(context.filesDir, "luts").apply { mkdirs() }
