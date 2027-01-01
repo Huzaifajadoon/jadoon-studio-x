@@ -60,7 +60,7 @@ private fun clipColor(kind: ClipKind): Color = when (kind) {
     ClipKind.AUDIO -> XOrange
     ClipKind.TEXT -> XGreen
     ClipKind.SHAPE -> XPurple
-    ClipKind.IMAGE -> Color(0xFF60A5FA)
+    ClipKind.IMAGE -> XBlue
 }
 
 /**
