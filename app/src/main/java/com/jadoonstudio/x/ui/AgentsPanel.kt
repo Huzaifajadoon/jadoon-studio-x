@@ -491,7 +491,7 @@ private fun ApiAgentsTab(vm: StudioViewModel) {
                             maxLines = 3,
                             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
                         )
-                        if (selected.id.lowercase() in setOf("runway", "deepgram", "assemblyai")) {
+                            if (selected.id.lowercase() in setOf("runway", "deepgram", "assemblyai", "twelvelabs")) {
                             Spacer(Modifier.height(6.dp))
                             OutlinedTextField(
                                 value = specMediaUrl,
@@ -531,8 +531,8 @@ private fun ApiAgentsTab(vm: StudioViewModel) {
                                         "assemblyai" -> SpecialistAdapters.executeJson(
                                             SpecialistAdapters.buildAssemblyAiRequest(apiKey, specMediaUrl)
                                         )
-                                        else -> SpecialistAdapters.executeJson(
-                                            SpecialistAdapters.buildShotstackRequest(apiKey, specPrompt.ifBlank { "{\"tracks\":[]}" })
+                                        "twelvelabs" -> SpecialistAdapters.executeJson(
+                                            SpecialistAdapters.buildTwelveLabsSearchRequest(apiKey, specMediaUrl, specPrompt)
                                         )
                                     }
                                 }
