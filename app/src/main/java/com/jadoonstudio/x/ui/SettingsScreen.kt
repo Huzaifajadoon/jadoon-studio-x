@@ -332,7 +332,7 @@ fun SettingsScreen(vm: StudioViewModel, onBack: () -> Unit) {
             SectionTitle("About")
             Text(
                 "Jadoon Studio X v1.0.0 — native Kotlin + Jetpack Compose video editor.\n" +
-                    "${CommandRegistry.specs.size} commands · ${Agents.roles.size} agents · ${Luts.all.size} procedural LUTs · ${Providers.presets.size} provider presets.\n" +
+                    "${CommandRegistry.specs.count { !it.id.startsWith("agent.") }} commands · ${Luts.all.size} procedural LUTs · ${Providers.presets.size} provider presets.\n" +
                     "Zero login. Zero ads. Your media never leaves the device unless you ask an optional AI provider for a plan.\n\n" +
                     "Credits: the command-engine concept descends from hzf-tv (web) and hzf-tv-android by Huzaifa Jadoon.",
                 color = XMuted, fontSize = 12.sp, lineHeight = 18.sp
