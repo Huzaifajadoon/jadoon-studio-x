@@ -238,12 +238,8 @@ fun CommandPalette(vm: StudioViewModel, onDismiss: () -> Unit) {
                 }
             }
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Commands", color = XText, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
-            XChip("Commands", !nlMode) { nlMode = false }
-            Spacer(Modifier.width(8.dp))
-            XChip("Natural language", nlMode) { nlMode = true }
-            Spacer(Modifier.width(8.dp))
             IconAction(Icons.Default.Close, "Close palette", onClick = onDismiss)
         }
         Spacer(Modifier.height(12.dp))
