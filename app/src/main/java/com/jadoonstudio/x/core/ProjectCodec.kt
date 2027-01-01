@@ -329,6 +329,7 @@ object ProjectCodec {
 
             // Grouping & keyframes
             groupId = if (o.isNull("groupId")) null else o.optString("groupId").ifBlank { null },
+            isCaption = o.optBoolean("isCaption", false),
             kfCurve = if (curve.size == 4) curve else listOf(0.42f, 0f, 0.58f, 1f),
             kfs = kfs
         )
