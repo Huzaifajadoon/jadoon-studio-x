@@ -46,8 +46,9 @@ import com.jadoonstudio.x.agents.AgentAccessMode
 import com.jadoonstudio.x.agents.Agents
 import com.jadoonstudio.x.agents.Providers
 import com.jadoonstudio.x.agents.SecretRedactor
+import com.jadoonstudio.x.agents.fetchModels
+import com.jadoonstudio.x.agents.fetchRemotePresetsJson
 import com.jadoonstudio.x.agents.test
-import com.jadoonstudio.x.core.Catalogs
 import com.jadoonstudio.x.core.CommandRegistry
 import com.jadoonstudio.x.core.Luts
 import kotlinx.coroutines.launch
@@ -73,9 +74,15 @@ fun SettingsScreen(vm: StudioViewModel, onBack: () -> Unit) {
     var fps by remember { mutableIntStateOf(s.exportFps) }
     var menu by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
+    var fetchingModels by remember { mutableStateOf(false) }
+    var liveModels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var remoteUrl by remember { mutableStateOf(s.remotePresetsUrl) }
+    var syncingPresets by remember { mutableStateOf(false) }
+    var presetsVersion by remember { mutableIntStateOf(0) }
     var macroVersion by remember { mutableIntStateOf(0) }
     val macros = remember(macroVersion) { vm.macroStore.all() }
-    val preset = Providers.preset(providerId)
+    val activePresets = remember(presetsVersion) { Providers.activePresets() }
+    val preset = remember(providerId, presetsVersion) { Providers.preset(providerId) }
 
     Column(Modifier.fillMaxSize().background(XBg)) {
         Row(
