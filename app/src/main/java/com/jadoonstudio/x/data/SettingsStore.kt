@@ -105,6 +105,22 @@ class SettingsStore(context: Context) {
         } else if (!rememberKey) {
             prefs.edit().remove("keyBlob").apply()
         }
+            }
+    }
+
+    var remotePresetsUrl: String
+        get() = prefs.getString("remotePresetsUrl", "") ?: ""
+        set(v) { prefs.edit().putString("remotePresetsUrl", v.trim()).apply() }
+
+    var remotePresetsJson: String
+        get() = prefs.getString("remotePresetsJson", "") ?: ""
+        set(v) { prefs.edit().putString("remotePresetsJson", v).apply() }
+
+    init {
+        val cached = remotePresetsJson
+        if (cached.isNotBlank()) {
+            com.jadoonstudio.x.agents.Providers.applyRemoteJson(cached)
+        }
     }
 
     fun crewSettings(): CrewSettings = CrewSettings(
