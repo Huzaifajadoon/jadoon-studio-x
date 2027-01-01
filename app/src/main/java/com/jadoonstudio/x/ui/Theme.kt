@@ -30,6 +30,8 @@ val XText = Color(0xFFF8F5FF)        // --txt
 val XMuted = Color(0x9EEBE1FF)       // --mut
 val XRed = Color(0xFFF87171)         // --err
 val XGreen = Color(0xFF34D399)       // --ok (audio / verified)
+val XBlue = Color(0xFF60A5FA)        // image clips
+val XScopeBlue = Color(0xCC38BDF8)   // RGB histogram B channel
 
 private val XScheme = darkColorScheme(
     primary = XPurple,
