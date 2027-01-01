@@ -528,3 +528,77 @@ private fun SearchablePresetRow(
     }
 }
 
+private fun measureRmsGain(ctx: Context, uriStr: String, offsetMs: Long, durMs: Long, targetDb: Float): Float? {
+    val ext = MediaExtractor()
+    var codec: MediaCodec? = null
+    return try {
+        ext.setDataSource(ctx, Uri.parse(uriStr), null)
+        var trackIdx = -1
+        var mime = ""
+        for (i in 0 until ext.trackCount) {
+            val fmt = ext.getTrackFormat(i)
+            val m = fmt.getString(MediaFormat.KEY_MIME) ?: continue
+            if (m.startsWith("audio/")) { trackIdx = i; mime = m; break }
+        }
+        if (trackIdx < 0) return null
+        ext.selectTrack(trackIdx)
+        ext.seekTo(offsetMs * 1000L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+        val fmt = ext.getTrackFormat(trackIdx)
+        codec = MediaCodec.createDecoderByType(mime).apply {
+            configure(fmt, null, null, 0)
+            start()
+        }
+        val info = MediaCodec.BufferInfo()
+        val endUs = (offsetMs + durMs.coerceAtMost(15_000L)) * 1000L
+        var sumSq = 0.0
+        var count = 0L
+        var inputDone = false
+        var outputDone = false
+        var guard = 0
+        while (!outputDone && guard++ < 800) {
+            if (!inputDone) {
+                val inIdx = codec.dequeueInputBuffer(5_000L)
+                if (inIdx >= 0) {
+                    val buf = codec.getInputBuffer(inIdx)!!
+                    val read = ext.readSampleData(buf, 0)
+                    val pts = ext.sampleTime
+                    if (read < 0 || pts > endUs) {
+                        codec.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    } else {
+                        codec.queueInputBuffer(inIdx, 0, read, pts, 0)
+                        ext.advance()
+                    }
+                }
+            }
+            val outIdx = codec.dequeueOutputBuffer(info, 5_000L)
+            if (outIdx >= 0) {
+                if (info.size > 0) {
+                    val outBuf = codec.getOutputBuffer(outIdx)!!
+                    outBuf.position(info.offset)
+                    outBuf.limit(info.offset + info.size)
+                    val sBuf = outBuf.order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                    while (sBuf.hasRemaining()) {
+                        val v = sBuf.get() / 32768.0
+                        sumSq += v * v
+                        count++
+                    }
+                }
+                codec.releaseOutputBuffer(outIdx, false)
+                if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true
+            }
+        }
+        if (count < 100L) return null
+        val rms = kotlin.math.sqrt(sumSq / count).coerceAtLeast(1e-5)
+        val curDb = (20.0 * kotlin.math.log10(rms)).toFloat()
+        Math.pow(10.0, ((targetDb - curDb) / 20.0)).toFloat().coerceIn(0.25f, 2f)
+    } catch (_: Throwable) {
+        null
+    } finally {
+        runCatching { codec?.stop() }
+        runCatching { codec?.release() }
+        runCatching { ext.release() }
+    }
+}
+
+
