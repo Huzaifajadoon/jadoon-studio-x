@@ -49,9 +49,9 @@ import com.jadoonstudio.x.agents.SecretRedactor
 import com.jadoonstudio.x.agents.fetchModels
 import com.jadoonstudio.x.agents.fetchRemotePresetsJson
 import com.jadoonstudio.x.agents.test
+import com.jadoonstudio.x.core.Catalogs
 import com.jadoonstudio.x.core.CommandRegistry
 import com.jadoonstudio.x.core.Luts
-import kotlinx.coroutines.launch
 
 /**
  * Zero-login settings. The ONLY credential in the whole app is an optional
