@@ -25,19 +25,22 @@ class CommandReceiver : BroadcastReceiver() {
             if (parsed != null && CommandRegistry.isValid(parsed.verb)) {
                 valid.add(line)
             } else {
-                rejected.put(JSONObject().put("line", line).put("reason", if (parsed == null) "parse_error" else "unknown_command:${parsed.verb}"))
+                val reason = if (parsed == null) "parse_error" else "unknown_command:" + parsed.verb
+                rejected.put(JSONObject().put("line", line).put("reason", reason))
             }
         }
-        if (valid.isNotEmpty()) XApp.dispatchExternal(valid.joinToString("
-"))
+        if (valid.isNotEmpty()) {
+            XApp.dispatchExternal(valid.joinToString("\n"))
+        }
         if (isOrderedBroadcast) {
-            resultData = JSONObject()
+            val report = JSONObject()
                 .put("ok", rejected.length() == 0 && valid.isNotEmpty())
                 .put("accepted", valid.size)
                 .put("rejected", rejected)
-                .toString()
+            resultData = report.toString()
         }
     }
+
     companion object {
         const val ACTION = "com.jadoonstudio.x.RUN"
     }
