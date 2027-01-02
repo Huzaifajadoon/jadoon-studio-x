@@ -163,7 +163,7 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
             val tag = p.str("tag", p.positional.ifBlank { "grp-${c.trackId}" })
             mutate { pr ->
                 pr.copy(clips = pr.clips.map { clip ->
-                    val hit = if (all) clip.trackId == c.trackId else clip === c
+            val hit = if (all) clip.trackId == c.trackId else clip.id == c.id
                     if (hit) clip.copy(groupId = tag) else clip
                 })
             }
