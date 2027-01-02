@@ -120,8 +120,14 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
             val c = needClip(p)
             mutateClip(c.id) {
                 it.copy(
+                    speed = 1f, volume = 1f, muted = false,
+                    pan = 0f, fadeInMs = 0L, fadeOutMs = 0L,
+                    eqLow = 0f, eqMid = 0f, eqHigh = 0f,
+                    audioPreset = "flat", isolateMode = "flat",
+                    shadowBlur = 0f, glowBlur = 0f, strokeWidth = 0f,
                     scale = 1f, offsetX = 0f, offsetY = 0f, rotation = 0f, opacity = 1f,
-                    flipH = false, flipV = false, cropT = 0f, cropB = 0f, cropL = 0f, cropR = 0f,
+                    flipH = false, flipV = false, tiltX = 0f, tiltY = 0f,
+                    cropT = 0f, cropB = 0f, cropL = 0f, cropR = 0f,
                     lut = "none", brightness = 1f, contrast = 1f, saturation = 1f,
                     hue = 0f, blur = 0f, vignette = 0f, sharpen = 0f, grain = 0f,
                     temperature = 0f, tint = 0f, fxPreset = "none",
