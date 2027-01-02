@@ -257,7 +257,7 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             ClipBlock(
                                 vm = vm,
                                 clip = clip,
-                                trackIds = project.tracks.map { it.id },
+                                trackIds = project.tracks.filter { it.isAudio == (clip.kind == ClipKind.AUDIO) }.map { it.id },
                                 pxPerMs = pxPerMs,
                                 locked = track.locked,
                                 selected = state.selectedClipId == clip.id,

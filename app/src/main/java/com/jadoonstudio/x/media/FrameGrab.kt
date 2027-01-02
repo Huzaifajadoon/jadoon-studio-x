@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 object FrameGrab {
 
     fun grab(context: Context, project: Project, ms: Long, targetHeight: Int = 1080): Bitmap {
-        val active = project.videoSequence().firstOrNull { ms >= it.startMs && ms < it.endMs }
+        val active = project.videoSequence().firstOrNull { ms >= it.startMs && ms < it.endMs && project.track(it.trackId)?.visible != false }
         val srcSize = active?.uri?.let { MediaProbe.videoSize(context, it) }
         val w: Int
         val h: Int
@@ -59,7 +59,7 @@ object FrameGrab {
                 canvas.save()
                 canvas.translate(w / 2f + xf.x * w, h / 2f + xf.y * h)
                 canvas.rotate(xf.rotation)
-                canvas.scale(xf.scale, xf.scale)
+                canvas.scale(xf.scale * (if (clip.flipH) -1f else 1f), xf.scale * (if (clip.flipV) -1f else 1f))
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
                 paint.alpha = (xf.opacity.coerceIn(0f, 1f) * 255).roundToInt()
                 canvas.drawBitmap(bmp, -bmp.width / 2f, -bmp.height / 2f, paint)
