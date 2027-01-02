@@ -6,6 +6,13 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
         "clip.add" -> {
             val kind = runCatching { ClipKind.valueOf(p.str("kind", "text").uppercase()) }.getOrElse { ClipKind.TEXT }
             val track = p.str("track").ifBlank { defaultTrack(kind) }
+            val existingTarget = state.project.track(track)
+            if (existingTarget != null) {
+                if (existingTarget.isAudio != (kind == ClipKind.AUDIO)) {
+                    return err("cannot place ${kind.name.lowercase()} clip on ${if (existingTarget.isAudio) "audio" else "visual"} track '${existingTarget.id}'")
+                }
+                if (existingTarget.locked) return err("track '${existingTarget.id}' is locked")
+            }
             val start = p.l("start", state.playheadMs)
             val dur = p.l("dur", if (kind == ClipKind.TEXT || kind == ClipKind.SHAPE) 3000L else 4000L)
             val uri = p.str("uri").ifBlank { null }
@@ -37,6 +44,7 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
         }
         "clip.duplicate" -> {
             val c = needClip(p)
+            if (isLocked(c)) return err("track '${c.trackId}' is locked")
             val copy = c.copy(id = java.util.UUID.randomUUID().toString(), startMs = c.endMs, name = c.name + " copy")
             mutate { it.copy(clips = it.clips + copy) }
             select(copy.id); return ok("Duplicated")
@@ -72,7 +80,30 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
             if (isLocked(c)) return err("track '${c.trackId}' is locked")
             val start = p.l("start", c.startMs).coerceAtLeast(0L)
             val requestedTrack = p.str("track").ifBlank { c.trackId }
+            val existingDest = state.project.track(requestedTrack)
+            if (existingDest != null) {
+                if (existingDest.isAudio != (c.kind == ClipKind.AUDIO)) {
+                    return err("cannot move ${c.kind.name.lowercase()} clip to ${if (existingDest.isAudio) "audio" else "visual"} track '${existingDest.id}'")
+                }
+                if (existingDest.locked) return err("track '${existingDest.id}' is locked")
+            }
             val resolvedTrack = ensureTrack(requestedTrack, c.kind)
+            val delta = start - c.startMs
+            val grp = c.groupId
+            if (!grp.isNullOrBlank() && delta != 0L && p.b("group", true)) {
+                val lockedTracks = state.project.tracks.filter { it.locked }.map { it.id }.toSet()
+                if (state.project.clips.any { it.groupId == grp && it.trackId in lockedTracks }) {
+                    return err("cannot move group '$grp': one or more clips are on a locked track")
+                }
+                mutate { pr -> pr.copy(clips = pr.clips.map { item ->
+                    when {
+                        item.id == c.id -> item.copy(startMs = start, trackId = resolvedTrack)
+                        item.groupId == grp -> item.copy(startMs = (item.startMs + delta).coerceAtLeast(0L))
+                        else -> item
+                    }
+                }) }
+                return ok("Moved group '$grp' to ${start}ms")
+            }
             mutateClip(c.id) { it.copy(startMs = start, trackId = resolvedTrack) }
             return ok("Moved to ${start}ms")
         }

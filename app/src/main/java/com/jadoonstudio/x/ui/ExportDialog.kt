@@ -71,10 +71,12 @@ fun ExportDialog(vm: StudioViewModel, onDismiss: () -> Unit) {
                     }
                 }
                 SectionTitle("Frame rate")
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Catalogs.FPS_LIST.forEach { f ->
                         XChip("$f fps", fps == f) { fps = f }
-                                        SectionTitle("File name")
+                    }
+                }
+                SectionTitle("File name")
                 OutlinedTextField(
                     value = customName,
                     onValueChange = { customName = it },
@@ -112,8 +114,6 @@ fun ExportDialog(vm: StudioViewModel, onDismiss: () -> Unit) {
                             label = { Text("End (s)", fontSize = 11.sp) },
                             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = XLavender, unfocusedBorderColor = XLine)
                         )
-                    }
-                }
                     }
                 }
 

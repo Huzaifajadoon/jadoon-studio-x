@@ -281,7 +281,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
     private val kindCache = java.util.concurrent.ConcurrentHashMap<String, ClipKind>()
 
     /** Pre-probes media metadata on Dispatchers.IO before executing import.media on the main thread. */
-    fun importMediaAsync(uris: List<String>, rippleVideo: Boolean = true) {
+    fun importMediaAsync(uris: List<String>, rippleVideo: Boolean = false) {
         viewModelScope.launch {
             val probed = withContext(Dispatchers.IO) {
                 uris.map { uri ->
@@ -425,7 +425,6 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
                         execute("clip.resize id=${added.id} dur=${endMs - safeStart}")
                     }
                 }
-                if (kind == ClipKind.VIDEO) execute("timeline.ripple")
                 notify("Imported from URL: $name")
             }.onFailure { err ->
                 notify("URL import failed: ${err.message?.take(120)}")

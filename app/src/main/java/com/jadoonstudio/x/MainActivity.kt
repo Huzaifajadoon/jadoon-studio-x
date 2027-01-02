@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import com.jadoonstudio.x.core.CommandParser
 import com.jadoonstudio.x.core.CommandRegistry
@@ -20,6 +21,7 @@ class MainActivity : ComponentActivity() {
     private val vm: StudioViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
             JadoonXTheme {

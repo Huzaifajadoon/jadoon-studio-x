@@ -89,7 +89,7 @@ fun StudioScreen(
             }
         }
         if (uris.isNotEmpty()) {
-            vm.importMediaAsync(uris.map { it.toString() }, rippleVideo = true)
+            vm.importMediaAsync(uris.map { it.toString() }, rippleVideo = false)
         }
     }
 
