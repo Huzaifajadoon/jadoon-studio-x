@@ -113,9 +113,8 @@ fun HubScreen(vm: StudioViewModel, onOpenStudio: () -> Unit, onSettings: () -> U
             runCatching {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: error("Could not read backup file")
-                val bundle = ProjectBackup.restoreFromBytes(bytes)
-                val newId = vm.projectStore.save(bundle.project)
-                bundle.macros.forEach { (name, lines) -> vm.macroStore.put(name, lines) }
+                val bundle = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ProjectBackup.restoreFromBytes(bytes, assignFreshId = true) }
+                val newId = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { val id = vm.projectStore.save(bundle.project); bundle.macros.forEach { (n, ls) -> vm.macroStore.put(n, ls) }; id }
                 vm.refreshProjects()
                 vm.execute("project.load id=$newId")
                 vm.notify("Restored '${bundle.project.name}' (${bundle.project.clips.size} clips)")
