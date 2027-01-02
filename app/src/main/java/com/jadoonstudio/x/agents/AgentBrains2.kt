@@ -62,7 +62,7 @@ internal fun localBrain2(role: String, intent: String, p: Project, sel: String?)
             }
             if (p.clips.none { it.kind == ClipKind.AUDIO }) out.add("track.add name=\"Music\" audio=true")
             if (vids.size > 1) out.add("timeline.ripple")
-                 if (p.clips.none { it.kind == ClipKind.TEXT && !it.isCaption && !it.name.startsWith("Scene") }) {
+                if (p.clips.none { it.kind == ClipKind.TEXT && !it.isCaption && !it.name.startsWith("Scene") }) {
                 out.add("clip.add kind=text text=\"${p.name.take(40).replace("\"", "'")}\" start=0 dur=2200 name=Title")
                 out.add("clip.text name=Title size=34 bold=true bg=#000000")
             }
