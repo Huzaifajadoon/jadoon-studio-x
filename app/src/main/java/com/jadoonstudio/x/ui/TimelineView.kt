@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.platform.LocalContext
 import com.jadoonstudio.x.media.MediaProbe
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -78,6 +79,28 @@ private fun clipColor(kind: ClipKind): Color = when (kind) {
     ClipKind.IMAGE -> XBlue
 }
 
+private val filmstripCache = android.util.LruCache<String, List<Bitmap>>(32)
+
+private fun formatSmpte(ms: Long, fps: Int): String {
+    val safeFps = fps.coerceIn(1, 120)
+    val totalSec = (ms.coerceAtLeast(0L)) / 1000L
+    val remMs = (ms.coerceAtLeast(0L)) % 1000L
+    val h = totalSec / 3600L
+    val m = (totalSec % 3600L) / 60L
+    val sec = totalSec % 60L
+    val frame = (remMs * safeFps / 1000L).coerceIn(0L, (safeFps - 1).toLong())
+    return String.format(java.util.Locale.US, "%02d:%02d:%02d:%02d", h, m, sec, frame)
+}
+
+private fun sha256Key(input: String): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
+    return buildString(24) {
+        for (i in 0 until 12) {
+            append(String.format(java.util.Locale.US, "%02x", digest[i]))
+        }
+    }
+}
+
 /**
  * Multi-track timeline. Every gesture dispatches commands: drag = clip.move,
  * edge handles = clip.trim / clip.resize, pinch = view.zoom, ruler scrub =
@@ -91,8 +114,23 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
     val pxPerMs = 0.06f * zoom
     val density = LocalDensity.current.density
     val scroll = rememberScrollState()
+    val vScroll = rememberScrollState()
     val contentW = ((maxOf(project.durationMs, 30_000L) + 10_000L) * pxPerMs / density).dp
     var snapGuideMs by remember { mutableStateOf<Long?>(null) }
+    val snapEdges = remember(project.clips, project.markers, project.snapEnabled) {
+        if (!project.snapEnabled) emptyList()
+        else buildList {
+            add(0L)
+            project.markers.forEach { add(it.timeMs) }
+            project.clips.forEach {
+                add(it.startMs)
+                add(it.endMs)
+            }
+        }
+    }
+    val viewportPx = scroll.viewportSize.toFloat()
+    val visibleStartMs = if (viewportPx > 0f) ((scroll.value - 240f) / pxPerMs).roundToLong().coerceAtLeast(0L) else 0L
+    val visibleEndMs = if (viewportPx > 0f) ((scroll.value + viewportPx + 240f) / pxPerMs).roundToLong() else Long.MAX_VALUE
 
     // Keep the playhead in view while playing.
     LaunchedEffect(state.playheadMs, state.playing) {
@@ -105,9 +143,15 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
     }
 
     Row(modifier.fillMaxWidth().background(XSurface)) {
-        // Track headers
+        // Track headers (pinned SMPTE timecode + vertically scrollable tracks)
         Column(Modifier.width(HEADER_W)) {
-            Box(Modifier.height(24.dp))
+            Box(Modifier.height(24.dp).fillMaxWidth().background(XSurface2).padding(horizontal = 6.dp), contentAlignment = Alignment.CenterStart) {
+                Text(
+                    formatSmpte(state.playheadMs, project.fps),
+                    color = XOrange, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                )
+            }
+            Column(Modifier.verticalScroll(vScroll)) {
             project.tracks.forEach { track ->
                 Row(
                     Modifier.height(TRACK_H).fillMaxWidth().padding(horizontal = 6.dp),
@@ -137,6 +181,7 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                         }
                     )
                 }
+            }
             }
         }
         // Scrollable tracks + ruler + playhead
@@ -172,15 +217,17 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                 ) {
                     val seconds = (contentW.value * density / (pxPerMs * 1000)).toInt()
                     val step = if (zoom < 0.6f) 5 else 1
-                    for (s in 0..seconds step step) {
+                    val firstSec = ((visibleStartMs / 1000L) / step * step).toInt().coerceAtLeast(0)
+                    val lastSec = if (visibleEndMs == Long.MAX_VALUE) seconds else ((visibleEndMs / 1000L) + step).toInt().coerceAtMost(seconds)
+                    for (sec in firstSec..lastSec step step) {
                         Text(
-                            "${s}s",
-                            Modifier.offset(x = (s * 1000 * pxPerMs / density).dp),
+                            "${sec}s",
+                            Modifier.offset(x = (sec * 1000 * pxPerMs / density).dp),
                             color = XMuted, fontSize = 9.sp
                         )
                     }
-                    // Render timeline markers on ruler
-                    project.markers.forEach { marker ->
+                    // Render visible timeline markers on ruler
+                    project.markers.filter { it.timeMs in visibleStartMs..visibleEndMs }.forEach { marker ->
                         val mColor = parseComposeColor(marker.colorHex, XOrange)
                         Box(
                             Modifier
@@ -197,19 +244,14 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                         )
                     }
                 }
+                Column(Modifier.verticalScroll(vScroll)) {
                 project.tracks.forEach { track ->
                     Box(Modifier.height(TRACK_H).fillMaxWidth().padding(vertical = 3.dp)) {
-                        project.clipsOn(track.id).forEach { clip ->
-                            val snapTargets = if (project.snapEnabled) {
-                                buildList {
-                                    add(0L)
-                                    add(state.playheadMs)
-                                    project.markers.forEach { add(it.timeMs) }
-                                    project.clips.filter { it.id != clip.id }.forEach {
-                                        add(it.startMs)
-                                        add(it.endMs)
-                                    }
-                                }
+                        project.clipsOn(track.id)
+                            .filter { it.endMs >= visibleStartMs && it.startMs <= visibleEndMs }
+                            .forEach { clip ->
+                            val clipSnapTargets = if (project.snapEnabled) {
+                                snapEdges.filter { it != clip.startMs && it != clip.endMs } + state.playheadMs
                             } else emptyList()
                             ClipBlock(
                                 vm = vm,
@@ -218,11 +260,12 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                                 locked = track.locked,
                                 selected = state.selectedClipId == clip.id,
                                 snapEnabled = project.snapEnabled,
-                                snapTargets = snapTargets,
+                                snapTargets = clipSnapTargets,
                                 onSnapGuide = { snapGuideMs = it }
                             )
                         }
                     }
+                }
                 }
             }
             // Magnetic snap guide line
@@ -360,9 +403,12 @@ private fun ClipBlock(
                     .background(color.copy(alpha = 0.8f))
                     .let { mod ->
                         val ctx = LocalContext.current
-                        val mediaDurMs = remember(clip.uri) {
-                            if (clip.uri.isNullOrBlank()) 0L
-                            else runCatching { MediaProbe.durationMs(ctx, clip.uri!!) }.getOrDefault(0L)
+                        var mediaDurMs by remember(clip.uri) { mutableStateOf(0L) }
+                        LaunchedEffect(clip.uri) {
+                            mediaDurMs = if (clip.uri.isNullOrBlank()) 0L
+                            else withContext(Dispatchers.IO) {
+                                runCatching { MediaProbe.durationMs(ctx, clip.uri!!) }.getOrDefault(0L)
+                            }
                         }
                         mod.pointerInput(clip.id, pxPerMs, mediaDurMs) {
                             detectHorizontalDragGestures(
@@ -422,8 +468,13 @@ private fun ClipVisualStrip(clip: Clip, color: Color) {
     val ctx = LocalContext.current
     if (clip.kind == ClipKind.VIDEO && !clip.uri.isNullOrBlank()) {
         var thumbs by remember(clip.uri, clip.sourceOffsetMs, clip.durationMs) { mutableStateOf<List<Bitmap>>(emptyList()) }
-        LaunchedEffect(clip.uri, clip.sourceOffsetMs, clip.durationMs) {
-            thumbs = withContext(Dispatchers.IO) {
+        val thumbKey = "${clip.uri}|${clip.sourceOffsetMs}|${clip.durationMs}"
+        LaunchedEffect(thumbKey) {
+            filmstripCache.get(thumbKey)?.let {
+                thumbs = it
+                return@LaunchedEffect
+            }
+            val loaded = withContext(Dispatchers.IO) {
                 val out = mutableListOf<Bitmap>()
                 val mmr = MediaMetadataRetriever()
                 try {
@@ -433,8 +484,9 @@ private fun ClipVisualStrip(clip: Clip, color: Color) {
                         val tUs = (clip.sourceOffsetMs + (clip.durationMs * i / count)) * 1000L
                         val raw = mmr.getFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                         if (raw != null) {
-                            out.add(Bitmap.createScaledBitmap(raw, 64, 36, false))
-                            if (raw != out.last()) raw.recycle()
+                            val scaled = Bitmap.createScaledBitmap(raw, 64, 36, false)
+                            if (raw !== scaled) raw.recycle()
+                            out.add(scaled)
                         }
                     }
                 } catch (_: Throwable) {
@@ -443,6 +495,8 @@ private fun ClipVisualStrip(clip: Clip, color: Color) {
                 }
                 out
             }
+            if (loaded.isNotEmpty()) filmstripCache.put(thumbKey, loaded)
+            thumbs = loaded
         }
         if (thumbs.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().fillMaxHeight().alpha(0.45f)) {
@@ -477,7 +531,7 @@ private fun ClipVisualStrip(clip: Clip, color: Color) {
 }
 
 private fun decodeAudioPeaks(ctx: android.content.Context, uriStr: String, offsetMs: Long, durMs: Long, buckets: Int): List<Float> {
-        val cacheFile = java.io.File(ctx.cacheDir, "wave_${(uriStr + "|" + offsetMs + "|" + durMs + "|" + buckets).hashCode()}.txt")
+        val cacheFile = java.io.File(ctx.cacheDir, "wave_${sha256Key("$uriStr|$offsetMs|$durMs|$buckets")}.txt")
     if (cacheFile.exists()) {
         val cached = runCatching { cacheFile.readText().split(",").mapNotNull { it.toFloatOrNull() } }.getOrNull()
         if (!cached.isNullOrEmpty()) return cached
