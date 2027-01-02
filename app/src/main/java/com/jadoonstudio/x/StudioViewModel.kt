@@ -103,15 +103,13 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
         engine.addListener { s ->
             _editorState.value = s
             preview.refresh()
-            if (s.project.clips.isNotEmpty()) {
-                autosaveJob?.cancel()
-                autosaveJob = viewModelScope.launch {
-                    kotlinx.coroutines.delay(3000L)
-                    withContext(Dispatchers.IO) {
-                        runCatching { projectStore.save(engine.state.project) }
-                    }
-                    refreshProjects()
+                        autosaveJob?.cancel()
+            autosaveJob = viewModelScope.launch {
+                kotlinx.coroutines.delay(3000L)
+                withContext(Dispatchers.IO) {
+                    runCatching { projectStore.save(engine.state.project) }
                 }
+                refreshProjects()
             }
         }
 
