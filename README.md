@@ -16,7 +16,7 @@ UI / Gestures / Palette / Agents / Broadcasts
                         └── EngineHost (Media3 preview, Transformer export, storage)
 ```
 
-- **`core/`** — Pure Kotlin, Android-free engine, models, parser, 107-command `CommandRegistry` (69 `editable = true` mutating commands — single source of truth), typo fallback (`TypoCorrector`), catalogs, and SRT codec.
+- **`core/`** — Pure Kotlin, Android-free engine, models, parser, 108-command `CommandRegistry` (69 `editable = true` mutating commands — single source of truth), typo fallback (`TypoCorrector`), catalogs, and SRT codec.
 - **`media/`** — Media3 `ExoPlayer` live preview with real-time PCM DSP (`LiveAudioDspProcessor`), hardware MP4 export via `Transformer` (`ExportManager`), single-source-of-truth `ClipAudioProcessor`, custom GLSL `VideoFxShader`, `OverlayBitmaps` (16 vector shapes + styled text/masks), and `SfxSynth`.
 - **`agents/`** — 14 local deterministic agent brains, remote LLM provider presets (Ollama/LM Studio/OpenAI/Anthropic/Gemini/etc.) with remote JSON override support, specialist media API tab routing (`VIDEO_AI` providers excluded from `Providers.chat`), and permission-gated `Crew` plans.
 - **`ui/`** — Purple-Glass Compose studio, batched multi-touch `StageView`, marker & magnetic-snap `TimelineView`, keyboard-driven `CommandPalette` (Tab autocomplete, ↑/↓ history, inline stdout/stderr), and diff-aware `CommandBlocksView`.
