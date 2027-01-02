@@ -42,7 +42,14 @@ fun parseMs(s: String): Long? {
 }
 
 object CommandParser {
-    private val TOKEN = Regex("""[^\s="]+="[^"]*"|"[^"]*"|\S+""")
+    private val TOKEN = Regex("""[^\s="]+="(?:\\.|[^"\\])*"|"(?:\\.|[^"\\])*"|\S+""")
+    private fun unquote(s: String): String {
+        if (s.length >= 2 && s.startsWith("\"") && s.endsWith("\"")) {
+            val inner = s.substring(1, s.length - 1)
+            return inner.replace("\\\"", "\"")
+        }
+        return s
+    }
     fun parse(line: String): Parsed? {
         val raw = line.trim()
         if (raw.isEmpty() || raw.startsWith("#")) return null
@@ -55,11 +62,7 @@ object CommandParser {
             val eq = tok.indexOf('=')
             if (eq > 0) {
                 val key = tok.substring(0, eq).lowercase()
-                var value = tok.substring(eq + 1)
-                if (value.startsWith("\"") && value.endsWith("\"") && value.length >= 2) {
-                    value = value.substring(1, value.length - 1)
-                }
-                args[key] = value
+        args[key] = unquote(tok.substring(eq + 1))
             } else {
                 var v = tok
                 if (v.startsWith("\"") && v.endsWith("\"") && v.length >= 2) {
