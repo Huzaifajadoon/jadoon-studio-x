@@ -141,7 +141,12 @@ class Engine(internal val host: EngineHost) {
             TypoCorrector.repair(line)?.let { CommandParser.parse(it) } ?: raw
         }
         val verb = parsed.verb
-        if (recordingName != null && verb in EDITABLE && macroDepth == 0) {
+        val result = try {
+            dispatch(verb, parsed)
+        } catch (e: Exception) {
+            CmdResult(false, "${parsed.verb}: ${e.message ?: "failed"}")
+        }
+        if (result.ok && recordingName != null && verb in EDITABLE && macroDepth == 0) {
             // Strip hardcoded UUID clip IDs so recorded macros stay portable across clips/projects.
             val portable = parsed.raw
                 .replace(Regex("""\bid=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"""), "")
@@ -149,11 +154,7 @@ class Engine(internal val host: EngineHost) {
                 .trim()
             recording.add(portable)
         }
-        return try {
-            dispatch(verb, parsed)
-        } catch (e: Exception) {
-            CmdResult(false, "${parsed.verb}: ${e.message ?: "failed"}")
-        }
+        return result
     }
 
         internal fun resolveClip(p: Parsed): Clip? {
