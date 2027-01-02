@@ -39,6 +39,7 @@ data class Clip(
     val kind: ClipKind,
     val name: String,
     val uri: String? = null,
+    val proxyUri: String? = null,
     val startMs: Long = 0L,
     val durationMs: Long = 4000L,
     val sourceOffsetMs: Long = 0L,

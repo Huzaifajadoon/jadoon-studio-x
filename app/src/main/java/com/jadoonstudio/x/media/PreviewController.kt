@@ -141,7 +141,7 @@ class PreviewController(
         }
         val sourceMs = active.sourceOffsetMs + ((ms - active.startMs) * active.speed).toLong()
         if (active.id != videoClipId) {
-            videoPlayer.setMediaItem(MediaItem.fromUri(MediaProbe.uri(active.uri)), sourceMs)
+            videoPlayer.setMediaItem(MediaItem.fromUri(previewUri(active)), sourceMs)
             videoPlayer.setVideoEffects(EffectsFactory.clipVideoEffects(active))
             videoPlayer.playbackParameters = PlaybackParameters(active.speed)
             videoPlayer.prepare()
@@ -167,9 +167,9 @@ class PreviewController(
                 .firstOrNull { it.startMs >= active.endMs && it.uri != null && visible(state, it.trackId) }
             if (next != null && next.id != prefetchedClipId) {
                 prefetchedClipId = next.id
-                val nextUri = next.uri!!
+                val nextClip = next
                 scope.launch(Dispatchers.IO) {
-                    runCatching { MediaProbe.uri(nextUri) }
+                    runCatching { previewUri(nextClip) }
                 }
             }
         }
@@ -181,6 +181,19 @@ class PreviewController(
 
     private val sfxUriCache = java.util.concurrent.ConcurrentHashMap<String, Uri>()
     private val sfxPending = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    private fun previewUri(clip: Clip): Uri {
+        val proxy = clip.proxyUri?.trim()
+        if (!proxy.isNullOrBlank()) {
+            val f = java.io.File(proxy.removePrefix("file://"))
+            if (proxy.startsWith("file://") || proxy.startsWith("/")) {
+                if (f.exists() && f.length() > 0L) return MediaProbe.uri(proxy)
+            } else {
+                return MediaProbe.uri(proxy)
+            }
+        }
+        return MediaProbe.uri(clip.uri!!)
+    }
 
     private fun resolveAudioUri(clip: Clip): Uri? {
         if (!clip.uri.isNullOrBlank()) return MediaProbe.uri(clip.uri)
