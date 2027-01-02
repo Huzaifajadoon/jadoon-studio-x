@@ -257,22 +257,7 @@ class Engine(internal val host: EngineHost) {
     }
 
     companion object {
-        val EDITABLE = setOf(
-            "project.rename", "project.ratio", "project.bg", "project.fps", "project.meta", "import.media", "import.url",
-            "clip.add", "clip.delete", "clip.duplicate", "clip.split", "clip.split_all", "clip.trim",
-            "clip.trim_left", "clip.trim_right", "clip.move", "clip.resize", "clip.speed", "clip.volume",
-            "clip.mute", "clip.text", "clip.shape", "clip.transform", "clip.crop", "clip.color",
-            "clip.vfx", "clip.fx", "clip.chroma", "clip.blend", "clip.mask", "clip.transition",
-            "clip.anim", "clip.name", "clip.fade", "clip.reset", "clip.extract_audio",
-            "clip.group", "clip.ungroup", "clip.layer_up", "clip.layer_down",
-            "kf.add", "kf.remove", "kf.update", "kf.clear", "kf.easing",
-            "audio.preset", "audio.eq", "audio.pan", "audio.fade", "audio.isolate",
-            "audio.duck", "audio.normalize", "sfx.add",
-            "track.add", "track.rename", "track.toggle", "track.lock", "track.delete", "track.reorder",
-            "timeline.ripple", "timeline.snap", "timeline.beats",
-            "marker.add", "marker.delete", "marker.clear",
-            "captions.import", "captions.script", "captions.style", "captions.shift"
-        )
+                val EDITABLE: Set<String> get() = CommandRegistry.editableVerbs()
     }
 }
 
