@@ -64,10 +64,7 @@ object CommandParser {
                 val key = tok.substring(0, eq).lowercase()
         args[key] = unquote(tok.substring(eq + 1))
             } else {
-                var v = tok
-                if (v.startsWith("\"") && v.endsWith("\"") && v.length >= 2) {
-                    v = v.substring(1, v.length - 1)
-                }
+         val v = unquote(tok)
                 if (positional.isNotEmpty()) positional.append(' ')
                 positional.append(v)
             }
@@ -82,7 +79,8 @@ data class CommandSpec(
     val category: String,
     val summary: String,
     val args: String = "",
-    val example: String = ""
+    val example: String = "",
+    val editable: Boolean = false
 )
 
 /** Single source of truth: palette, Jadoon AI copyable dictionary, agents, and validation read this. */
