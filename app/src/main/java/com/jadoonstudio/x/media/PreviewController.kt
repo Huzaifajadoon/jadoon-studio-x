@@ -27,6 +27,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -214,6 +216,8 @@ class PreviewController(
         return null
     }
 
+    private val _audioOverflowFlow = MutableStateFlow(0)
+    val audioOverflowFlow: StateFlow<Int> = _audioOverflowFlow
     @Volatile var audioOverflowCount: Int = 0
         private set
     private var lastOverflowLogMs: Long = 0L
@@ -237,6 +241,7 @@ class PreviewController(
             .sortedWith(compareByDescending<Clip> { it.id == state.selectedClipId }.thenByDescending { it.volume }.thenBy { it.startMs })
         val overflow = (allActive.size - MAX_AUDIO_PLAYERS).coerceAtLeast(0)
         audioOverflowCount = overflow
+        _audioOverflowFlow.value = overflow
         if (overflow > 0 && ms - lastOverflowLogMs > 2000L) {
             lastOverflowLogMs = ms
             android.util.Log.w("PreviewController", "Audio preview cap ($MAX_AUDIO_PLAYERS) reached: $overflow extra clip(s) skipped")

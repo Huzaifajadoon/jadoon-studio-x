@@ -141,7 +141,10 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
         }
         "clip.extract_audio" -> {
             val c = needClip(p)
+            if (isLocked(c)) return err("track '${c.trackId}' is locked")
             if (c.kind != ClipKind.VIDEO) return err("select a video clip to extract audio")
+            val existingS1 = state.project.track("S1")
+            if (existingS1 != null && existingS1.locked) return err("track 'S1' is locked")
             val audioTrack = ensureTrack("S1", ClipKind.AUDIO)
             val extracted = c.copy(
                 id = UUID.randomUUID().toString(),
@@ -171,7 +174,10 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
         }
         "clip.ungroup" -> {
             val c = needClip(p)
+            if (isLocked(c)) return err("track '${c.trackId}' is locked")
             val g = c.groupId ?: return ok("Clip is not grouped")
+            val lockedIds = state.project.tracks.filter { it.locked }.map { it.id }.toSet()
+            if (state.project.clips.any { it.groupId == g && it.trackId in lockedIds }) return err("cannot ungroup '$g': track locked")
             mutate { pr ->
                 pr.copy(clips = pr.clips.map { if (it.groupId == g) it.copy(groupId = null) else it })
             }
@@ -347,11 +353,12 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
                     }
                 )
             }
+            val lockedIds = state.project.tracks.filter { it.locked }.map { it.id }.toSet()
             mutate { pr ->
                 pr.copy(clips = pr.clips.map { c ->
                     val isSpeech = voiceWindows.any { it.id == c.id }
                     val overlapsVoice = voiceWindows.isEmpty() || voiceWindows.any { v -> c.startMs < v.endMs && c.endMs > v.startMs }
-                    if (c.kind == ClipKind.AUDIO && c.sfxPreset.isBlank() && !isSpeech && overlapsVoice) {
+                    if (c.kind == ClipKind.AUDIO && c.trackId !in lockedIds && c.sfxPreset.isBlank() && !isSpeech && overlapsVoice) {
                         count++
                         c.copy(
                             volume = level,
@@ -382,12 +389,15 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
                 mutateClip(c.id) { it.copy(volume = gain) }
                 return ok("Gain set on ${c.name} for $label target (${"%.2f".format(gain)}x ref; offline PCM scan pending)")
             }
-            mutate { pr -> pr.copy(clips = pr.clips.map { if (it.kind == ClipKind.AUDIO || it.kind == ClipKind.VIDEO) it.copy(volume = gain) else it }) }
+            val lockedIds = state.project.tracks.filter { it.locked }.map { it.id }.toSet()
+            mutate { pr -> pr.copy(clips = pr.clips.map { if ((it.kind == ClipKind.AUDIO || it.kind == ClipKind.VIDEO) && it.trackId !in lockedIds) it.copy(volume = gain) else it }) }
             return ok("Gain set on audio/video clips for $label target (${"%.2f".format(gain)}x ref; offline PCM scan pending)")
         }
         "sfx.add" -> {
             val q = p.str("preset", p.positional.ifBlank { "whoosh-tight" })
             val sfx = Catalogs.findSfx(q) ?: return err("unknown sfx '$q'")
+            val existingS1 = state.project.track("S1")
+            if (existingS1 != null && existingS1.locked) return err("track 'S1' is locked")
             val track = ensureTrack("S1", ClipKind.AUDIO)
             val start = p.l("start", state.playheadMs)
             val clip = Clip(

@@ -137,6 +137,26 @@ fun StudioScreen(
 
         // Video Preview Stage
         StageView(vm, Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+        val audioOverflow by vm.preview.audioOverflowFlow.collectAsState()
+        val overlappingVideos = project.clips.count {
+            it.kind == com.jadoonstudio.x.core.ClipKind.VIDEO &&
+                state.playheadMs >= it.startMs && state.playheadMs < it.endMs &&
+                project.track(it.trackId)?.visible != false
+        }
+        if (audioOverflow > 0) {
+            Text(
+                "Preview playing 8 audio clips (+$audioOverflow more will mix in export)",
+                color = XLavender, fontSize = 10.sp,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
+            )
+        }
+        if (overlappingVideos > 1) {
+            Text(
+                "$overlappingVideos overlapping video layers — export composites all layers",
+                color = XMuted, fontSize = 10.sp,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
+            )
+        }
 
         // Crisp Transport Row
         Row(
