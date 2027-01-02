@@ -58,8 +58,18 @@ suspend fun Providers.chatMessages(
     require(base.startsWith("https://") || base.startsWith("http://")) {
         "Endpoint must start with https:// (got '${base.take(40)}')"
     }
-    val safeTurns = turns.filter { it.text.isNotBlank() }.takeLast(12)
-    require(safeTurns.isNotEmpty()) { "Message is empty" }
+        val rawTurns = turns.filter { it.text.isNotBlank() }.takeLast(12)
+    require(rawTurns.isNotEmpty()) { "Message is empty" }
+    val safeTurns = mutableListOf<ChatTurn>()
+    for (t in rawTurns) {
+        val normRole = if (t.role == "assistant") "assistant" else "user"
+        if (safeTurns.isNotEmpty() && safeTurns.last().role == normRole) {
+            val prev = safeTurns.removeAt(safeTurns.lastIndex)
+            safeTurns.add(ChatTurn(normRole, "${prev.text}\n\n${t.text}"))
+        } else {
+            safeTurns.add(ChatTurn(normRole, t.text))
+        }
+    }
     when (kind) {
         ProviderKind.OPENAI -> {
             val url = if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
