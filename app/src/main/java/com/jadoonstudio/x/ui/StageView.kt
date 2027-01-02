@@ -61,6 +61,7 @@ import com.jadoonstudio.x.core.ClipKind
 import com.jadoonstudio.x.core.interpolate
 import com.jadoonstudio.x.media.MediaProbe
 import com.jadoonstudio.x.media.OverlayBitmaps
+import com.jadoonstudio.x.media.overlayTransitionEnvelope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -168,20 +169,24 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                 }
                 .sortedWith(compareBy({ order[it.trackId] ?: 0 }, { it.startMs }))
                 .forEach { clip ->
-                    val xf = interpolate(clip, (ms - clip.startMs) / 1000f)
+                    val localMs = (ms - clip.startMs).coerceAtLeast(0L)
+                    val remMs = (clip.endMs - ms).coerceAtLeast(0L)
+                    val xf = interpolate(clip, localMs / 1000f)
+                    val env = overlayTransitionEnvelope(clip, localMs, remMs)
                     val bm = parseBlendMode(clip.blendMode)
+                    val finalScale = (xf.scale * env.scaleMul).coerceAtLeast(0.01f)
                     val layer = Modifier
                         .align(Alignment.Center)
                         .graphicsLayer {
-                            translationX = xf.x * stageSize.width
-                            translationY = xf.y * stageSize.height
-                            scaleX = xf.scale
-                            scaleY = xf.scale
+                            translationX = (xf.x + env.dx) * stageSize.width
+                            translationY = (xf.y + env.dy) * stageSize.height
+                            scaleX = finalScale * (if (clip.flipH) -1f else 1f)
+                            scaleY = finalScale * (if (clip.flipV) -1f else 1f)
                             rotationZ = xf.rotation
                             rotationX = clip.tiltX
                             rotationY = clip.tiltY
                             cameraDistance = 12f * density
-                            alpha = xf.opacity.coerceIn(0f, 1f)
+                            alpha = (xf.opacity * env.alpha).coerceIn(0f, 1f)
                             if (bm != BlendMode.SrcOver) {
                                 compositingStrategy = CompositingStrategy.Offscreen
                             }
@@ -213,8 +218,16 @@ fun StageView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                                         } else Modifier
                                     )
                             ) {
-                                                                val f = clip.fontFamily.lowercase().trim()
-                                val family = when {
+                                val customFont = remember(clip.fontFamily) {
+                                    if (clip.fontFamily.startsWith("file:")) {
+                                        val file = java.io.File(clip.fontFamily.removePrefix("file:"))
+                                        if (file.exists()) {
+                                            runCatching { FontFamily(android.graphics.Typeface.createFromFile(file)) }.getOrNull()
+                                        } else null
+                                    } else null
+                                }
+                                val f = clip.fontFamily.lowercase().trim()
+                                val family = customFont ?: when {
                                     listOf("serif", "playfair", "georgia", "merriweather", "lora", "crimson", "garamond", "baskerville", "cinzel", "times", "libre", "bodoni", "fraunces", "spectral", "bitter").any { f.contains(it) } ->
                                         FontFamily.Serif
                                     listOf("mono", "jetbrains", "code", "courier", "fira", "consolas", "inconsolata", "space mono", "ibm plex mono", "typewriter").any { f.contains(it) } ->

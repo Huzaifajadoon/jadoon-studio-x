@@ -192,9 +192,13 @@ class ExportManager(
         onNote("Export cancelled")
     }
 
-    /** Partitions clips into non-overlapping lanes so overlapping clips never desync the timeline. */
-    private fun partitionLanes(clips: List<Clip>): List<List<Clip>> {
-        val sorted = clips.sortedWith(compareBy({ it.startMs }, { it.endMs }))
+    /** Partitions clips into non-overlapping lanes, respecting track order when provided. */
+    private fun partitionLanes(clips: List<Clip>, trackOrder: Map<String, Int> = emptyMap()): List<List<Clip>> {
+        val sorted = if (trackOrder.isEmpty()) {
+            clips.sortedWith(compareBy({ it.startMs }, { it.endMs }))
+        } else {
+            clips.sortedWith(compareBy({ trackOrder[it.trackId] ?: 0 }, { it.startMs }, { it.endMs }))
+        }
         val lanes = mutableListOf<MutableList<Clip>>()
         val laneEnds = mutableListOf<Long>()
         for (clip in sorted) {
@@ -222,14 +226,15 @@ class ExportManager(
         val outH = if (ratioH > ratioW) even((baseDim.toFloat() * ratioH / ratioW).toInt()) else baseDim
         val bgHex = project.bgHex.ifBlank { "#090412" }
 
+        val trackOrder = project.tracks.withIndex().associate { (i, t) -> t.id to i }
+        val videoLanes = if (vids.isEmpty()) emptyList() else partitionLanes(vids, trackOrder)
         val sequences = mutableListOf<EditedMediaItemSequence>()
-        if (vids.isEmpty()) {
+        if (videoLanes.isEmpty()) {
             val dur = if (project.durationMs > 0) project.durationMs else 4000L
             val videoSeq = EditedMediaItemSequence.Builder()
             videoSeq.addItem(imageItem(SolidBase.file(context, outW, outH, bgHex), dur))
             sequences.add(videoSeq.build())
         } else {
-                        val videoLanes = partitionLanes(vids)
             // Register PiP overlay lanes first (drawn on top), base lane last (drawn underneath)
             videoLanes.asReversed().forEachIndexed { revIdx, laneClips ->
                 val isBase = revIdx == videoLanes.lastIndex
@@ -274,8 +279,7 @@ class ExportManager(
             compEffects.add(FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat()))
         }
         compEffects.add(Presentation.createForWidthAndHeight(outW, outH, Presentation.LAYOUT_SCALE_TO_FIT))
-                        val allLanes = if (vids.isEmpty()) emptyList() else partitionLanes(vids)
-        val pipLanes = if (allLanes.size > 1) allLanes.drop(1).asReversed() else emptyList()
+        val pipLanes = if (videoLanes.size > 1) videoLanes.drop(1).asReversed() else emptyList()
         val cb = Composition.Builder(sequences)
             .setEffects(Effects(emptyList(), compEffects))
         if (pipLanes.isNotEmpty()) {

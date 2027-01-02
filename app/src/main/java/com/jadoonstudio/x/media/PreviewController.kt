@@ -291,7 +291,8 @@ class PreviewController(
         "${c.lut}|${c.brightness}|${c.contrast}|${c.saturation}|${c.hue}|${c.temperature}|${c.tint}|" +
             "${c.fxPreset}|${c.blur}|${c.vignette}|${c.sharpen}|${c.grain}|" +
             "${c.chromaEnabled}|${c.chromaHex}|${c.chromaTolerance}|${c.chromaFeather}|${c.chromaSpill}|" +
-            "${c.blendMode}|${c.cropT}|${c.cropB}|${c.cropL}|${c.cropR}|${c.scale}|${c.rotation}|${c.flipH}|${c.flipV}"
+            "${c.blendMode}|${c.cropT}|${c.cropB}|${c.cropL}|${c.cropR}|${c.scale}|${c.rotation}|${c.flipH}|${c.flipV}|" +
+            "${c.tiltX}|${c.tiltY}|${c.transitionIn}|${c.transitionOut}|${c.transitionDurMs}|${c.durationMs}|${c.offsetX}|${c.offsetY}|${c.opacity}"
 
     fun release() {
         stopTicker()

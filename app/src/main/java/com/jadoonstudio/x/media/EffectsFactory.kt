@@ -40,6 +40,59 @@ import com.jadoonstudio.x.core.interpolate
  * for blur, sharpen, vignette, grain, chroma key, and stylized blend curves
  * identically in both ExoPlayer preview and Transformer export.
  */
+/** Shared transition envelope used identically by live StageView preview and ExportManager. */
+data class TransitionEnvelope(
+    val alpha: Float = 1f,
+    val scaleMul: Float = 1f,
+    val dx: Float = 0f,
+    val dy: Float = 0f
+)
+
+fun overlayTransitionEnvelope(clip: Clip, localMs: Long, remMs: Long): TransitionEnvelope {
+    var alpha = 1f
+    var scaleMul = 1f
+    var dx = 0f
+    var dy = 0f
+    val tDur = clip.transitionDurMs.coerceIn(50L, (clip.durationMs / 2L).coerceAtLeast(50L)).toFloat()
+
+    val tIn = clip.transitionIn.lowercase()
+    if (tIn != "none" && localMs < tDur) {
+        val p = (localMs / tDur).coerceIn(0f, 1f)
+        val baseIn = Catalogs.findTransition(tIn)?.base ?: tIn
+        when (baseIn) {
+            "cut" -> {}
+            "fade", "dissolve", "blur", "flash" -> alpha *= p
+            "zoom", "zoom in", "pop", "iris" -> { alpha *= p; scaleMul *= 0.6f + 0.4f * p }
+            "zoom out" -> { alpha *= p; scaleMul *= 1.4f - 0.4f * p }
+            "slide-left", "slide l", "wipe l", "push", "whip" -> { alpha *= p; dx += (1f - p) * 0.25f }
+            "slide-right", "slide r", "wipe r" -> { alpha *= p; dx -= (1f - p) * 0.25f }
+            "slide-up", "slide u" -> { alpha *= p; dy += (1f - p) * 0.25f }
+            "slide-down", "slide d" -> { alpha *= p; dy -= (1f - p) * 0.25f }
+            "spin", "flip x", "flip y" -> { alpha *= p; scaleMul *= 0.5f + 0.5f * p }
+            "glitch" -> { alpha *= if (p < 0.5f) p * 1.4f else p; dx += if (p < 0.4f) 0.04f else 0f }
+        }
+    }
+
+    val tOut = clip.transitionOut.lowercase()
+    if (tOut != "none" && remMs < tDur) {
+        val p = (remMs / tDur).coerceIn(0f, 1f)
+        val baseOut = Catalogs.findTransition(tOut)?.base ?: tOut
+        when (baseOut) {
+            "cut" -> {}
+            "fade", "dissolve", "blur", "flash" -> alpha *= p
+            "zoom", "zoom in", "pop", "iris" -> { alpha *= p; scaleMul *= 0.6f + 0.4f * p }
+            "zoom out" -> { alpha *= p; scaleMul *= 1.4f - 0.4f * p }
+            "slide-left", "slide l", "wipe l", "push", "whip" -> { alpha *= p; dx -= (1f - p) * 0.25f }
+            "slide-right", "slide r", "wipe r" -> { alpha *= p; dx += (1f - p) * 0.25f }
+            "slide-up", "slide u" -> { alpha *= p; dy -= (1f - p) * 0.25f }
+            "slide-down", "slide d" -> { alpha *= p; dy += (1f - p) * 0.25f }
+            "spin", "flip x", "flip y" -> { alpha *= p; scaleMul *= 0.5f + 0.5f * p }
+            "glitch" -> { alpha *= if (p < 0.5f) p * 1.4f else p; dx -= if (p < 0.4f) 0.04f else 0f }
+        }
+    }
+    return TransitionEnvelope(alpha = alpha.coerceIn(0f, 1f), scaleMul = scaleMul, dx = dx, dy = dy)
+}
+
 @OptIn(UnstableApi::class)
 object EffectsFactory {
 
@@ -200,59 +253,19 @@ object EffectsFactory {
             val localSec = localMs / 1000f
             val xf = interpolate(clip, localSec)
 
-            var alpha = xf.opacity
-            var scaleMul = 1f
-            var dx = 0f
-            var dy = 0f
-            val tDur = clip.transitionDurMs.coerceIn(50L, (clip.durationMs / 2L).coerceAtLeast(50L)).toFloat()
-
-            // Transition IN
-                        val tIn = clip.transitionIn.lowercase()
-            if (tIn != "none" && localMs < tDur) {
-                val p = (localMs / tDur).coerceIn(0f, 1f)
-                val baseIn = Catalogs.findTransition(tIn)?.base ?: tIn
-                when (baseIn) {
-                    "cut" -> {}
-                    "fade", "dissolve", "blur", "flash" -> alpha *= p
-                    "zoom", "zoom in", "pop", "iris" -> { alpha *= p; scaleMul *= 0.6f + 0.4f * p }
-                    "zoom out" -> { alpha *= p; scaleMul *= 1.4f - 0.4f * p }
-                    "slide-left", "slide l", "wipe l", "push", "whip" -> { alpha *= p; dx += (1f - p) * 0.25f }
-                    "slide-right", "slide r", "wipe r" -> { alpha *= p; dx -= (1f - p) * 0.25f }
-                    "slide-up", "slide u" -> { alpha *= p; dy += (1f - p) * 0.25f }
-                    "slide-down", "slide d" -> { alpha *= p; dy -= (1f - p) * 0.25f }
-                    "spin", "flip x", "flip y" -> { alpha *= p; scaleMul *= 0.5f + 0.5f * p }
-                    "glitch" -> { alpha *= if (p < 0.5f) p * 1.4f else p; dx += if (p < 0.4f) 0.04f else 0f }
-                }
-            }
-
-            // Transition OUT
-            val tOut = clip.transitionOut.lowercase()
-            if (tOut != "none" && remMs < tDur) {
-                val p = (remMs / tDur).coerceIn(0f, 1f)
-                val baseOut = Catalogs.findTransition(tOut)?.base ?: tOut
-                when (baseOut) {
-                    "cut" -> {}
-                    "fade", "dissolve", "blur", "flash" -> alpha *= p
-                    "zoom", "zoom in", "pop", "iris" -> { alpha *= p; scaleMul *= 0.6f + 0.4f * p }
-                    "zoom out" -> { alpha *= p; scaleMul *= 1.4f - 0.4f * p }
-                    "slide-left", "slide l", "wipe l", "push", "whip" -> { alpha *= p; dx -= (1f - p) * 0.25f }
-                    "slide-right", "slide r", "wipe r" -> { alpha *= p; dx += (1f - p) * 0.25f }
-                    "slide-up", "slide u" -> { alpha *= p; dy -= (1f - p) * 0.25f }
-                    "slide-down", "slide d" -> { alpha *= p; dy += (1f - p) * 0.25f }
-                    "spin", "flip x", "flip y" -> { alpha *= p; scaleMul *= 0.5f + 0.5f * p }
-                    "glitch" -> { alpha *= if (p < 0.5f) p * 1.4f else p; dx -= if (p < 0.4f) 0.04f else 0f }
-                }
-            }
-
-            val finalScale = (xf.scale * scaleMul).coerceAtLeast(0.01f)
-                return StaticOverlaySettings.Builder()
+            val env = overlayTransitionEnvelope(clip, localMs, remMs)
+            val alpha = xf.opacity * env.alpha
+            val finalScale = (xf.scale * env.scaleMul).coerceAtLeast(0.01f)
+            val sx = finalScale * (if (clip.flipH) -1f else 1f)
+            val sy = finalScale * (if (clip.flipV) -1f else 1f)
+            return StaticOverlaySettings.Builder()
                 .setAlphaScale(alpha.coerceIn(0f, 1f))
                 .setBackgroundFrameAnchor(
-                    ((xf.x + dx) * 2f).coerceIn(-1f, 1f),
-                    (-(xf.y + dy) * 2f).coerceIn(-1f, 1f)
+                    ((xf.x + env.dx) * 2f).coerceIn(-1f, 1f),
+                    (-(xf.y + env.dy) * 2f).coerceIn(-1f, 1f)
                 )
                 .setOverlayFrameAnchor(0f, 0f)
-                .setScale(finalScale, finalScale)
+                .setScale(sx, sy)
                 .setRotationDegrees(-xf.rotation)
                 .build()
         }
