@@ -11,7 +11,7 @@ UI / Gestures / Palette / Agents / Broadcasts
         └── StudioViewModel.execute()
                 └── core/Engine.execute()  (pure Kotlin, zero Android imports)
                         ├── Undo/Redo stack + beginBatch()/endBatch()
-                        ├── Macro recording (portable, UUID-stripped)
+                        ├── Macro recording (portable, UUID-stripped, verified ok)
                         ├── Global track.locked enforcement
                         └── EngineHost (Media3 preview, Transformer export, storage)
 ```
