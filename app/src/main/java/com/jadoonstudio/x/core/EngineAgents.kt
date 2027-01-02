@@ -23,9 +23,10 @@ internal fun Engine.agentMiscCmd(verb: String, p: Parsed): CmdResult {
         "captions.import" -> {
             val content = p.str("content", p.positional)
             val cues = Srt.parse(content)
-            if (cues.isEmpty()) return err("no valid SRT cues found")
+            val validCues = cues.filter { it.endMs > it.startMs }
+            if (validCues.isEmpty()) return err("no valid SRT cues found")
             val track = p.str("track", "L1")
-            val clips = cues.map { cue ->
+            val clips = validCues.map { cue ->
                 Clip(
                     trackId = ensureTrack(track, ClipKind.TEXT), kind = ClipKind.TEXT,
                     name = "Caption ${cue.index}", startMs = cue.startMs,
@@ -54,7 +55,7 @@ internal fun Engine.agentMiscCmd(verb: String, p: Parsed): CmdResult {
             return ok("Spread ${clips.size} lines across ${total}ms")
         }
         "captions.style" -> {
-            val caps = proj.clips.filter { it.isCaption || it.name.startsWith("Caption") }
+            val caps = proj.clips.filter { it.isCaption }
             if (caps.isEmpty()) return err("no caption clips")
             mutate { pr ->
                 pr.copy(clips = pr.clips.map { c ->
