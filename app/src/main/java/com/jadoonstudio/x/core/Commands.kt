@@ -212,6 +212,7 @@ object CommandRegistry {
     fun categories(): List<String> = specs.map { it.category }.distinct()
     fun find(verb: String): CommandSpec? = specs.firstOrNull { it.id == verb }
     fun isValid(verb: String): Boolean = find(verb) != null
+    fun editableVerbs(): Set<String> = specs.filter { it.editable }.map { it.id }.toSet()
 
     fun search(q: String): List<CommandSpec> {
         val t = q.trim().lowercase()
