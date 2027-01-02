@@ -26,6 +26,9 @@ internal fun Engine.agentMiscCmd(verb: String, p: Parsed): CmdResult {
             val validCues = cues.filter { it.endMs > it.startMs }
             if (validCues.isEmpty()) return err("no valid SRT cues found")
             val track = p.str("track", "L1")
+            val ex = state.project.track(track)
+            if (ex != null && ex.locked) return err("track '${ex.id}' is locked")
+            if (ex != null && ex.isAudio) return err("cannot place captions on audio track '${ex.id}'")
             val clips = validCues.map { cue ->
                 Clip(
                     trackId = ensureTrack(track, ClipKind.TEXT), kind = ClipKind.TEXT,
@@ -43,6 +46,9 @@ internal fun Engine.agentMiscCmd(verb: String, p: Parsed): CmdResult {
             val cues = Srt.fromScript(text, total)
             if (cues.isEmpty()) return err("script is empty")
             val track = p.str("track", "L1")
+            val ex2 = state.project.track(track)
+            if (ex2 != null && ex2.locked) return err("track '${ex2.id}' is locked")
+            if (ex2 != null && ex2.isAudio) return err("cannot place captions on audio track '${ex2.id}'")
             val clips = cues.map { cue ->
                 Clip(
                     trackId = ensureTrack(track, ClipKind.TEXT), kind = ClipKind.TEXT,
