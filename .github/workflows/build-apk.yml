@@ -36,7 +36,6 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 90
 
-      
       - name: Decode Release Keystore (if secret configured)
         if: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
         env:
