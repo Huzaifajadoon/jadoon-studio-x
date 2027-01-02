@@ -216,7 +216,6 @@ object OverlayBitmaps {
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
             val decoded = context.contentResolver.openInputStream(parsed)?.use {
             if (out !== scaled) scaled.recycle()
-                BitmapFactory.decodeStream(it, null, opts)
             } ?: return null
             val scale = targetW.toFloat() / decoded.width
             val scaled = Bitmap.createScaledBitmap(
@@ -224,6 +223,7 @@ object OverlayBitmaps {
             )
             if (scaled != decoded) decoded.recycle()
             val out = applyMask(scaled, clip.mask, clip.maskFeather * scaleFactor, cornerPx)
+            if (out !== scaled) scaled.recycle()
             cache.put(key, out)
             out
         } catch (e: Exception) {
