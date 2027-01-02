@@ -75,7 +75,7 @@ class EngineTest {
         e.execute("clip.speed id=vid1 v=10")
         assertEquals(8f, e.state.project.clip("vid1")!!.speed, 0f)
         e.execute("clip.speed id=vid1 v=0.01")
-        assertEquals(0.25f, e.state.project.clip("vid1")!!.speed, 0f)
+        assertEquals(0.1f, e.state.project.clip("vid1")!!.speed, 0f)
         e.execute("clip.volume id=vid1 v=5")
         assertEquals(2f, e.state.project.clip("vid1")!!.volume, 0f)
         e.execute("clip.transform id=vid1 scale=100")
