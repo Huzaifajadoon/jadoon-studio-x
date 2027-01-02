@@ -42,6 +42,65 @@ object AutoCaptions {
         }.joinToString("\n")
     }
 
+    /** Formats caption lines into WebVTT subtitles for YouTube/web players. */
+    fun toVtt(lines: List<String>, perLineMs: Long = 2200L): String {
+        val clean = lines.map { it.trim() }.filter { it.isNotBlank() }
+        val body = clean.mapIndexed { i, text ->
+            val start = i * perLineMs
+            val end = start + perLineMs
+            "${fmtSrt(start).replace(',', '.')} --> ${fmtSrt(end).replace(',', '.')}
+$text"
+        }.joinToString("
+
+")
+        return "WEBVTT
+
+$body
+"
+    }
+
+    /** Splits caption lines into evenly timed word-level SRT cues for kinetic captions. */
+    fun toWordLevelSrt(lines: List<String>, perLineMs: Long = 2200L): String {
+        val cleanLines = lines.map { it.trim() }.filter { it.isNotBlank() }
+        val blocks = mutableListOf<String>()
+        var idx = 1
+        cleanLines.forEachIndexed { lineIdx, line ->
+            val words = line.split(Regex("\s+")).filter { it.isNotBlank() }
+            if (words.isEmpty()) return@forEachIndexed
+            val lineStart = lineIdx * perLineMs
+            val wordDur = (perLineMs / words.size).coerceAtLeast(180L)
+            words.forEachIndexed { wi, word ->
+                val ws = lineStart + wi * wordDur
+                val we = if (wi == words.lastIndex) lineStart + perLineMs else ws + wordDur
+                blocks.add("$idx
+${fmtSrt(ws)} --> ${fmtSrt(we)}
+$word
+")
+                idx++
+            }
+        }
+        return blocks.joinToString("
+")
+    }
+
+    /** Formats timeline markers (timeMs, label) as YouTube chapters starting at 00:00. */
+    fun formatYouTubeChapters(markers: List<Pair<Long, String>>): String {
+        val sorted = markers.filter { it.first >= 0L }.sortedBy { it.first }.toMutableList()
+        if (sorted.isEmpty() || sorted.first().first > 0L) {
+            sorted.add(0, 0L to "Intro")
+        }
+        return sorted.joinToString("
+") { (ms, label) ->
+            val totalSec = ms / 1000L
+            val h = totalSec / 3600L
+            val m = (totalSec % 3600L) / 60L
+            val s = totalSec % 60L
+            val stamp = if (h > 0L) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+                        else String.format(Locale.US, "%02d:%02d", m, s)
+            "$stamp ${label.trim().ifBlank { "Chapter" }}"
+        }
+    }
+
     private fun fmtSrt(ms: Long): String {
         val h = ms / 3_600_000L
         val m = (ms % 3_600_000L) / 60_000L

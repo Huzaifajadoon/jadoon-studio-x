@@ -365,16 +365,25 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
             return ok("Ducked $count music/bed clip(s) ($scopeNote) to ${(level * 100).toInt()}% with ${rampMs}ms ramp")
         }
         "audio.normalize" -> {
-            val target = p.f("target", -14f).coerceIn(-30f, -1f)
-            // Reference dB-to-linear gain relative to -14 dBFS/LUFS (no offline PCM LUFS scan yet).
-            val gain = Math.pow(10.0, ((target - (-14f)) / 20f).toDouble()).toFloat().coerceIn(0.25f, 2f)
+            val mode = p.str("mode").lowercase().trim()
+            val presetTarget = when (mode) {
+                "podcast" -> -16f
+                "youtube" -> -14f
+                "reels", "tiktok", "shorts" -> -13f
+                "broadcast" -> -23f
+                else -> p.f("target", -14f)
+            }
+            val target = presetTarget.coerceIn(-30f, -1f)
+            val label = if (mode.isNotBlank()) "$mode (${target.toInt()} LUFS)" else "${target.toInt()} LUFS"
+            // Reference dB-to-linear gain relative to -14 dBFS/LUFS with peak-safe clamp (no offline PCM LUFS scan yet).
+            val gain = Math.pow(10.0, ((target - (-14f)) / 20f).toDouble()).toFloat().coerceIn(0.2f, 2f)
             val c = resolveClip(p)
             if (c != null) {
                 mutateClip(c.id) { it.copy(volume = gain) }
-                return ok("Gain set on ${c.name} for ${target.toInt()} LUFS target (${"%.2f".format(gain)}x ref; offline PCM scan pending)")
+                return ok("Gain set on ${c.name} for $label target (${"%.2f".format(gain)}x ref; offline PCM scan pending)")
             }
             mutate { pr -> pr.copy(clips = pr.clips.map { if (it.kind == ClipKind.AUDIO || it.kind == ClipKind.VIDEO) it.copy(volume = gain) else it }) }
-            return ok("Gain set on audio/video clips for ${target.toInt()} LUFS target (${"%.2f".format(gain)}x ref; offline PCM scan pending)")
+            return ok("Gain set on audio/video clips for $label target (${"%.2f".format(gain)}x ref; offline PCM scan pending)")
         }
         "sfx.add" -> {
             val q = p.str("preset", p.positional.ifBlank { "whoosh-tight" })
@@ -411,6 +420,23 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
             }
             mutate { it.copy(markers = (it.markers + beats).sortedBy { m -> m.timeMs }) }
             return ok("Added $count beat markers (${bpm.toInt()} BPM)")
+        }
+        "chapters.export" -> {
+            val sorted = proj.markers.filter { it.timeMs >= 0L }.sortedBy { it.timeMs }.toMutableList()
+            if (sorted.isEmpty() || sorted.first().timeMs > 0L) {
+                sorted.add(0, TimelineMarker(timeMs = 0L, label = "Intro"))
+            }
+            val out = sorted.joinToString("
+") { m ->
+                val sec = m.timeMs / 1000L
+                val h = sec / 3600L
+                val min = (sec % 3600L) / 60L
+                val s = sec % 60L
+                val stamp = if (h > 0L) String.format(java.util.Locale.US, "%d:%02d:%02d", h, min, s)
+                            else String.format(java.util.Locale.US, "%02d:%02d", min, s)
+                "$stamp ${m.label.trim().ifBlank { "Chapter" }}"
+            }
+            return ok(out)
         }
         "marker.add" -> {
             val at = p.l("ms", state.playheadMs).coerceAtLeast(0L)

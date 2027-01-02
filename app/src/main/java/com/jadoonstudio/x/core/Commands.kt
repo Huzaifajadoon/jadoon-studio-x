@@ -167,6 +167,7 @@ object CommandRegistry {
         CommandSpec("timeline.ripple", "Timeline", "Close gaps between video clips", "", "timeline.ripple", editable = true),
         CommandSpec("timeline.snap", "Timeline", "Toggle magnetic timeline snap", "on=true|false", "timeline.snap on=true", editable = true),
         CommandSpec("timeline.beats", "Timeline", "Add beat-sync markers at BPM", "bpm=120 count=16", "timeline.beats bpm=120 count=16", editable = true),
+        CommandSpec("chapters.export", "Timeline", "Format timeline markers as YouTube chapters starting at 00:00", "", "chapters.export"),
         CommandSpec("marker.add", "Timeline", "Add timeline marker at playhead or ms", "ms= label=", "marker.add label=\"Drop\"", editable = true),
         CommandSpec("marker.next", "Timeline", "Jump playhead to next marker", "", "marker.next"),
         CommandSpec("marker.prev", "Timeline", "Jump playhead to previous marker", "", "marker.prev"),
