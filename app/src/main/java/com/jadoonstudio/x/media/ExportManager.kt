@@ -56,6 +56,7 @@ import java.io.File
  *    chroma key, and blend grading curves directly in hardware export.
  *  - Target FPS (24 / 30 / 60) applied via FrameDropEffect when requested.
  *  - Batch 3A: per-clip speed exported via Effects.createExperimentalSpeedChangingEffect (Media3 1.6.1); tiltX/tiltY uses 2D skew/foreshorten.
+ */
 @OptIn(UnstableApi::class)
 class ExportManager(
     private val context: Context,
