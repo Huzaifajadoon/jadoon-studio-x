@@ -51,7 +51,10 @@ import com.jadoonstudio.x.core.Catalogs
 import com.jadoonstudio.x.core.ClipKind
 import com.jadoonstudio.x.core.EASING_PRESETS
 import com.jadoonstudio.x.core.Luts
+import com.jadoonstudio.x.media.AudioLoudness
 import com.jadoonstudio.x.media.AutoCaptions
+import com.jadoonstudio.x.media.BezierSpeed
+import com.jadoonstudio.x.media.FontCatalog
 import com.jadoonstudio.x.media.FrameGrab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -318,6 +321,24 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             }
                         }
                         PillButton("Import .ttf / .otf Font") { fontPicker.launch(arrayOf("*/*")) }
+                        SectionTitle("Google Fonts (tap to download)")
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FontCatalog.entries.forEach { fe ->
+                                val isCached = FontCatalog.cachedFontRef(context, fe.id) != null
+                                XChip(if (isCached) fe.displayName else "${fe.displayName} ↓", clip.fontFamily.contains(fe.id)) {
+                                    vm.notify("Loading ${fe.displayName}...")
+                                    scope.launch {
+                                        val ref = withContext(Dispatchers.IO) { FontCatalog.ensureDownloaded(context, fe.id) }
+                                        if (ref != null) {
+                                            vm.execute("clip.text id=$id font=\"$ref\"")
+                                            vm.notify("Applied ${fe.displayName}")
+                                        } else {
+                                            vm.notify("Could not download ${fe.displayName}")
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         CommandSlider(vm, "Size", clip.fontSizeSp, 8f..140f, { "${it.toInt()}sp" }) { "clip.text id=$id size=${it.toInt()}" }
                         CommandSlider(vm, "Glow", clip.glowBlur, 0f..60f, { "${it.toInt()}px" }) { "clip.text id=$id glow=${it.toInt()}" }
@@ -367,7 +388,16 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                 }
 
                 4 -> { // Audio, EQ & SFX
-                    CommandSlider(vm, "Speed", clip.speed, 0.25f..4f, { "%.2fx".format(it) }) { "clip.speed id=$id v=$it" }
+                    CommandSlider(vm, "Speed", clip.speed, 0.1f..8f, { "%.2fx".format(it) }) { "clip.speed id=$id v=$it" }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BezierSpeed.presets.forEach { preset ->
+                            val avg = BezierSpeed.sample(0.5f, preset)
+                            XChip(preset.label, kotlin.math.abs(clip.speed - avg) < 0.05f) {
+                                vm.execute("clip.speed id=$id v=${"%.2f".format(avg)}")
+                                vm.notify("Ramp '${preset.label}' applied (${"%.2f".format(avg)}x mid)")
+                            }
+                        }
+                    }
                     CommandSlider(vm, "Volume", clip.volume, 0f..2f, { "${(it * 100).toInt()}%" }) { "clip.volume id=$id v=$it" }
                     CommandSlider(vm, "Pan (L/R)", clip.pan, -100f..100f, { "${it.toInt()}" }) { "audio.pan id=$id v=$it" }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -388,12 +418,13 @@ fun InspectorPanel(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             } else {
                                 vm.notify("Measuring loudness...")
                                 scope.launch {
-                                    val gain = withContext(Dispatchers.IO) {
-                                        measureRmsGain(context, u, clip.sourceOffsetMs, clip.durationMs, -14f)
+                                    val report = withContext(Dispatchers.IO) {
+                                        AudioLoudness.analyze(context, u, clip.sourceOffsetMs, clip.durationMs)
                                     }
-                                    if (gain != null) {
+                                    val gain = report?.recommendedGain(-14f)
+                                    if (report != null && gain != null) {
                                         vm.execute("clip.volume id=$id v=${"%.2f".format(gain)}")
-                                        vm.notify("Normalized to ~-14 dBFS (${"%.2f".format(gain)}x)")
+                                        vm.notify("Loudness ${"%.1f".format(report.lufsApprox)} LUFS · peak ${"%.1f".format(report.peakDb)} dB → ${"%.2f".format(gain)}x")
                                     } else {
                                         vm.execute("audio.normalize id=$id target=-14")
                                     }
