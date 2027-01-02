@@ -73,7 +73,7 @@ class EngineTest {
     @Test fun valueClamps() {
         val (e, _) = populated()
         e.execute("clip.speed id=vid1 v=10")
-        assertEquals(4f, e.state.project.clip("vid1")!!.speed, 0f)
+        assertEquals(8f, e.state.project.clip("vid1")!!.speed, 0f)
         e.execute("clip.speed id=vid1 v=0.01")
         assertEquals(0.25f, e.state.project.clip("vid1")!!.speed, 0f)
         e.execute("clip.volume id=vid1 v=5")
