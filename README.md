@@ -46,6 +46,6 @@ GitHub Actions (`.github/workflows/build-apk.yml`) runs `:app:testDebugUnitTest`
 
 ## Command & Agent Quick Reference
 
-- Open the **Command Palette** (`Ctrl+K` / terminal icon) to search all **107 commands** or switch to natural-language mode.
+- Open the **Command Palette** (`Ctrl+K` / terminal icon) to search all **108 commands** or switch to natural-language mode.
 - Common commands: `project.new`, `project.ratio ratio=9:16`, `clip.add kind=text text="Title" dur=3000`, `clip.split at=2000`, `clip.split_all`, `clip.trim_left`, `clip.layer_up`/`clip.layer_down`, `audio.preset`, `audio.isolate mode=voice`, `audio.eq`, `audio.duck`, `audio.normalize`, `sfx.add preset=whoosh-tight`, `marker.add`, `timeline.snap on=true`, `timeline.beats bpm=120`.
 - See [ROADMAP.md](ROADMAP.md) for upcoming parity features.

@@ -1,9 +1,18 @@
 # Jadoon Studio X — Engineering Roadmap
 
-Active architecture and parity items remaining after Phase 1 hardening (Media3 `1.6.1`, 107 commands / 69 editable):
+Current baseline: **Media3 `1.6.1`**, **108 commands / 69 editable**, GitHub Actions CI & Debug APK build green.
 
-1. **Preview ↔ Export Parity (Phase 2)** — Custom `.ttf`/`.otf` fonts in live `StageView`, missing `fxKey` triggers (`tiltX/Y`, transitions, transform, opacity), `flipH`/`flipV` and transition envelopes on live overlays, track-ordered PiP lane packing in `ExportManager`, and true 3D perspective tilt.
-2. **Timeline Performance & UX (Phase 3)** — Viewport-culled timeline + vertical scroll, precomputed `snapTargets` (remove O(N²)), async `MediaProbe`, uncapped SHA-256 cached PCM waveforms, cached/recycled video filmstrips, vertical drag between tracks, draggable keyframe diamonds, and SMPTE `HH:MM:SS:FF` timecode.
-3. **Engine Memory & Playback (Phase 4)** — Delta-patch undo/redo stack, gapless preview prefetch/playlist, live multi-track PiP preview, and low-res scrub proxy caching (`proxyUri`).
-4. **Pro Video, Audio & Captions (Phase 5)** — Bézier speed-ramp curves, true K-weighted ITU-R BS.1770 LUFS normalization + dynamic sidechain ducking envelope, file-based auto-captions with word-level timestamps, dedicated `chapters` field with YouTube chapter export, and optional optical-flow slow-motion interpolation.
-5. **Real Fonts, Specialists & Hot-Update Platform (Phase 6)** — On-demand downloadable Google Fonts catalog (replacing ~6 system family fallbacks), async poll/download/import pipelines for Runway/Kling/Deepgram/AssemblyAI/Shotstack/TwelveLabs, upgraded local AI agent brains (dead-air cuts, shot matching, varied SFX), and remote `manifest.json` hot-updates with provider failover.
+## Completed (Phases 1–6)
+- **Phase 1 — Hardening & Fixes:** 69 editable commands flagged via `CommandRegistry.editableVerbs()`, strict `resolveClip()` (no silent wrong-clip edits), macro UUID stripping + real-UUID test, GitHub Actions `env.HAS_KEYSTORE` fix, `clip.speed` text updated to `0.1–8.0x`.
+- **Phase 2 — Preview ↔ Export Parity:** Shared `overlayTransitionEnvelope()` for live preview and export, `flipH`/`flipV` on overlays, custom `.ttf`/`.otf` font loading in `StageView`, updated `fxKey` triggers (`tiltX/Y`, transitions, transform, opacity), track-ordered PiP lane packing in `ExportManager`.
+- **Phase 3 — Timeline Performance & UX:** Vertical track scrolling with pinned ruler, viewport culling for clips/markers/ruler ticks, precomputed `snapEdges`, async `MediaProbe.durationMs` on trim handle, `LruCache` filmstrip thumbnails, SHA-256 waveform cache keys, pinned `HH:MM:SS:FF` SMPTE timecode badge.
+- **Phase 4 — Engine Memory & Playback:** Structural `HistoryDelta` undo/redo stack (120 steps, no-op suppression), 60 ms scrub / 180 ms play drift thresholds, IO warmup for upcoming video clip URIs.
+- **Phase 5 — Pro Captions & Audio:** WebVTT (`toVtt`), word-level SRT (`toWordLevelSrt`), YouTube chapter formatting (`formatYouTubeChapters` + `chapters.export` command), and `audio.normalize` presets (`podcast`, `youtube`, `reels`/`tiktok`/`shorts`, `broadcast`).
+- **Phase 6 — Hot-Update Schema & Docs:** Standalone `RemoteManifest` JSON parser (`data/RemoteManifest.kt`) and synced `README.md` / `ROADMAP.md`.
+
+## Remaining Future Upgrades
+- True 3D perspective GL quad shader for `tiltX`/`tiltY` in export (currently 2D skew approximation).
+- Vertical drag-between-tracks and draggable keyframe diamonds on `TimelineView`.
+- Gapless ExoPlayer playlist, live multi-track PiP video decoding, and low-res `proxyUri` scrub caching.
+- Offline ITU-R BS.1770 PCM LUFS scanning, dynamic sidechain ducking envelope, Bézier speed-ramp curves, and optical-flow slow-motion interpolation.
+- Live HTTPS `manifest.json` fetching/failover wiring, downloadable Google Fonts picker UI, and async poll/download pipelines for specialist AI APIs.
