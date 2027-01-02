@@ -123,6 +123,8 @@ class HardeningFixesTest {
     @Test fun macroStripsHardcodedUuid() {
         val (e, h) = populated()
         val uuid = "123e4567-e89b-12d3-a456-426614174000"
+        val clip = e.state.project.clips.first().copy(id = uuid)
+        e.adoptProject(e.state.project.copy(clips = e.state.project.clips + clip))
         e.execute("macro.record name=\"Portable\"")
         e.execute("clip.volume id=$uuid v=0.8")
         e.execute("macro.stop")
