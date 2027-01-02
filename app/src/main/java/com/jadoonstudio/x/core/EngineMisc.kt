@@ -35,6 +35,13 @@ internal fun Engine.miscCmd(verb: String, p: Parsed): CmdResult {
             val kind = p.str("kind").uppercase().let { runCatching { ClipKind.valueOf(it) }.getOrNull() } ?: host.probeKind(uri)
             val dur = host.probeDurationMs(uri).coerceAtLeast(500L)
             val track = p.str("track").ifBlank { defaultTrack(kind) }
+            val existingTarget = state.project.track(track)
+            if (existingTarget != null) {
+                if (existingTarget.isAudio != (kind == ClipKind.AUDIO)) {
+                    return err("cannot import ${kind.name.lowercase()} clip onto ${if (existingTarget.isAudio) "audio" else "visual"} track '${existingTarget.id}'")
+                }
+                if (existingTarget.locked) return err("track '${existingTarget.id}' is locked")
+            }
             val start = p.l("start", state.playheadMs)
             val clip = Clip(
                 trackId = ensureTrack(track, kind), kind = kind,
@@ -71,6 +78,7 @@ internal fun Engine.miscCmd(verb: String, p: Parsed): CmdResult {
         }
         "track.delete" -> {
             val t = proj.tracks.firstOrNull { it.id == p.str("id", p.positional) } ?: return err("track not found")
+            if (t.locked) return err("track '${t.id}' is locked")
             if (proj.tracks.size <= 1) return err("cannot delete the last track")
             mutate { it.copy(tracks = it.tracks.filterNot { x -> x.id == t.id }, clips = it.clips.filterNot { c -> c.trackId == t.id }) }
             return ok("Track deleted")

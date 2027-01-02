@@ -1,7 +1,7 @@
 package com.jadoonstudio.x.core
 
 /**
- * Additive verbs in the 107-command registry (69 editable mutating commands). Kept in its own file so
+ * Additive verbs in the 108-command registry (69 editable mutating commands). Kept in its own file so
  * the original engine implementation files stay untouched; [Engine.dispatch]
  * consults this before clip/kf routing. Returns null for verbs it doesn't own.
  */

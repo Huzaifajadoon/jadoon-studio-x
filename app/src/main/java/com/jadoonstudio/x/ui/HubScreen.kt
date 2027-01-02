@@ -81,7 +81,7 @@ fun HubScreen(vm: StudioViewModel, onOpenStudio: () -> Unit, onSettings: () -> U
                     context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
             }
-            vm.importMediaAsync(uris.map { it.toString() }, rippleVideo = true)
+            vm.importMediaAsync(uris.map { it.toString() }, rippleVideo = false)
             onOpenStudio()
         }
     }
