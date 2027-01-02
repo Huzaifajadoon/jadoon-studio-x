@@ -85,12 +85,30 @@ internal fun Engine.miscCmd(verb: String, p: Parsed): CmdResult {
         }
 
         "timeline.ripple" -> {
-            val vids = proj.videoSequence()
-            if (vids.isEmpty()) return err("no video clips")
-            var cursor = 0L
-            val moves = vids.map { v -> val m = v.id to cursor; cursor += v.durationMs; m }.toMap()
-            mutate { it.copy(clips = it.clips.map { c -> moves[c.id]?.let { s -> c.copy(startMs = s) } ?: c }) }
-            return ok("Closed gaps (${vids.size} clips)")
+            val lockedIds = proj.tracks.filter { it.locked }.map { it.id }.toSet()
+            val tf = p.str("track").trim()
+            val vts = proj.clips.filter { it.kind == ClipKind.VIDEO && (tf.isBlank() || it.trackId.equals(tf, true)) }.groupBy { it.trackId }
+            if (vts.isEmpty()) return err("no video clips")
+            val moves = mutableMapOf<String, Long>(); val gd = mutableMapOf<String, Long>(); var n = 0
+            for ((tid, list) in vts) {
+                if (tid in lockedIds) continue
+                var cur = 0L
+                for (v in list.sortedBy { it.startMs }) {
+                    val d = cur - v.startMs; moves[v.id] = cur
+                    if (!v.groupId.isNullOrBlank() && d != 0L && v.groupId !in gd) gd[v.groupId] = d
+                    cur += v.durationMs; n++
+                }
+            }
+            if (n == 0) return err("target video track(s) are locked")
+            mutate { it.copy(clips = it.clips.map { c ->
+                val direct = moves[c.id]
+                when {
+                    direct != null -> c.copy(startMs = direct)
+                    !c.groupId.isNullOrBlank() && c.trackId !in lockedIds && c.groupId in gd -> c.copy(startMs = (c.startMs + gd.getValue(c.groupId)).coerceAtLeast(0L))
+                    else -> c
+                }
+            }) }
+            return ok("Closed gaps ($n clip(s))")
         }
 
         "playhead.seek" -> {

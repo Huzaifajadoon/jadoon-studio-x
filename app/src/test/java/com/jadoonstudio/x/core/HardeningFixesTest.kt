@@ -143,4 +143,45 @@ class HardeningFixesTest {
             assertFalse(cs.hasRemote)
         }
     }
+
+    @Test fun clipMoveRejectsCrossTypeTrackAndLockedDest() {
+        val (e, _) = populated()
+        assertFalse(e.execute("clip.move id=aud1 start=500 track=V1").ok)
+        assertFalse(e.execute("clip.move id=vid1 start=500 track=S1").ok)
+        assertTrue(e.execute("track.lock id=L1 on=true").ok)
+        assertFalse(e.execute("clip.move id=vid1 start=500 track=L1").ok)
+    }
+    @Test fun lockedTrackBlocksDuplicateExtractUngroupAndCreation() {
+        val (e, _) = populated()
+        assertTrue(e.execute("clip.group id=vid1 tag=grpA").ok)
+        assertTrue(e.execute("track.lock id=V1 on=true").ok)
+        assertFalse(e.execute("clip.duplicate id=vid1").ok)
+        assertFalse(e.execute("clip.extract_audio id=vid1").ok)
+        assertFalse(e.execute("clip.ungroup id=vid1").ok)
+        assertFalse(e.execute("track.delete id=V1").ok)
+        assertTrue(e.execute("track.lock id=S1 on=true").ok)
+        assertFalse(e.execute("sfx.add preset=whoosh-tight").ok)
+    }
+    @Test fun groupMoveMovesAllGroupedClipsTogether() {
+        val (e, _) = populated()
+        assertTrue(e.execute("clip.group id=vid1 tag=sync1").ok)
+        assertTrue(e.execute("clip.group id=aud1 tag=sync1").ok)
+        val vb = e.state.project.clip("vid1")!!.startMs; val ab = e.state.project.clip("aud1")!!.startMs
+        assertTrue(e.execute("clip.move id=vid1 start=${vb + 1000L}").ok)
+        assertEquals(vb + 1000L, e.state.project.clip("vid1")!!.startMs)
+        assertEquals(ab + 1000L, e.state.project.clip("aud1")!!.startMs)
+    }
+    @Test fun rippleSkipsLockedTracksAndPreservesGroupedAudio() {
+        val (e, _) = populated()
+        assertTrue(e.execute("clip.move id=vid1 start=1000").ok)
+        assertTrue(e.execute("track.lock id=V1 on=true").ok)
+        assertFalse(e.execute("timeline.ripple").ok)
+        assertTrue(e.execute("track.lock id=V1 on=false").ok)
+        assertTrue(e.execute("clip.group id=vid1 tag=rip1").ok)
+        assertTrue(e.execute("clip.group id=aud1 tag=rip1").ok)
+        val ab = e.state.project.clip("aud1")!!.startMs
+        assertTrue(e.execute("timeline.ripple").ok)
+        assertEquals(0L, e.state.project.clip("vid1")!!.startMs)
+        assertEquals((ab - 1000L).coerceAtLeast(0L), e.state.project.clip("aud1")!!.startMs)
+    }
 }
