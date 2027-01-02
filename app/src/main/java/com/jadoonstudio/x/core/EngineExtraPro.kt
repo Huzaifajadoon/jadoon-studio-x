@@ -133,7 +133,8 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
                     temperature = 0f, tint = 0f, fxPreset = "none",
                     mask = "none", maskFeather = 0f, cornerRadius = 0f,
                     blendMode = "source-over", anim = "none",
-                    chromaEnabled = false, transitionIn = "none", transitionOut = "none"
+                    chromaEnabled = false, transitionIn = "none", transitionOut = "none",
+                    kfCurve = listOf(0.42f, 0f, 0.58f, 1f), kfs = emptyList()
                 )
             }
             return ok("Reset ${c.name}")
