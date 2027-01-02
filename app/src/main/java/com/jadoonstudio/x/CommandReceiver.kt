@@ -5,29 +5,39 @@ import android.content.Context
 import android.content.Intent
 import com.jadoonstudio.x.core.CommandParser
 import com.jadoonstudio.x.core.CommandRegistry
+import org.json.JSONArray
+import org.json.JSONObject
 
-/**
- * External agent control surface:
- *   adb shell am broadcast -a com.jadoonstudio.x.RUN \
- *     -n com.jadoonstudio.x/.CommandReceiver --es cmd "clip.split at=2000"
- *
- * Every line is parsed + registry-validated BEFORE reaching the engine.
- * Multi-line payloads run as one batch (one undo step).
- */
 class CommandReceiver : BroadcastReceiver() {
-
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION) return
-        val raw = intent.getStringExtra("cmd") ?: return
-        val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val valid = lines.filter { line ->
-            val parsed = CommandParser.parse(line)
-            parsed != null && CommandRegistry.isValid(parsed.verb)
+        val raw = intent.getStringExtra("cmd") ?: run {
+            if (isOrderedBroadcast) {
+                resultData = JSONObject().put("ok", false).put("error", "missing cmd extra").toString()
+            }
+            return
         }
-        if (valid.isEmpty()) return
-        XApp.dispatchExternal(valid.joinToString("\n"))
+        val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val valid = mutableListOf<String>()
+        val rejected = JSONArray()
+        for (line in lines) {
+            val parsed = CommandParser.parse(line)
+            if (parsed != null && CommandRegistry.isValid(parsed.verb)) {
+                valid.add(line)
+            } else {
+                rejected.put(JSONObject().put("line", line).put("reason", if (parsed == null) "parse_error" else "unknown_command:${parsed.verb}"))
+            }
+        }
+        if (valid.isNotEmpty()) XApp.dispatchExternal(valid.joinToString("
+"))
+        if (isOrderedBroadcast) {
+            resultData = JSONObject()
+                .put("ok", rejected.length() == 0 && valid.isNotEmpty())
+                .put("accepted", valid.size)
+                .put("rejected", rejected)
+                .toString()
+        }
     }
-
     companion object {
         const val ACTION = "com.jadoonstudio.x.RUN"
     }

@@ -103,13 +103,18 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
         engine.addListener { s ->
             _editorState.value = s
             preview.refresh()
-            autosaveJob?.cancel()
-            autosaveJob = viewModelScope.launch {
-                kotlinx.coroutines.delay(3000L)
-                withContext(Dispatchers.IO) {
-                    runCatching { projectStore.save(engine.state.project) }
+            val proj = s.project
+            val isUntouchedBlank = proj.clips.isEmpty() && proj.name == "Untitled" && !engine.canUndo
+            if (!isUntouchedBlank) {
+                autosaveJob?.cancel()
+                autosaveJob = viewModelScope.launch {
+                    kotlinx.coroutines.delay(3000L)
+                    val snapshot = engine.state.project
+                    if (snapshot.clips.isNotEmpty() || snapshot.name != "Untitled" || engine.canUndo) {
+                        withContext(Dispatchers.IO) { runCatching { projectStore.save(snapshot) } }
+                        refreshProjects()
+                    }
                 }
-                refreshProjects()
             }
         }
         
@@ -272,7 +277,10 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
     }
 
     fun refreshProjects() {
-        _projectList.value = projectStore.list()
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) { projectStore.list() }
+            _projectList.value = loaded
+        }
     }
 
     // ---- EngineHost -------------------------------------------------------

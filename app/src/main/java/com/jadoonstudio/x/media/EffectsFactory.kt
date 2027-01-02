@@ -8,6 +8,7 @@ import androidx.media3.effect.MatrixTransformation
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.tan
 import androidx.media3.common.Effect
 import androidx.media3.common.OverlaySettings
@@ -45,7 +46,8 @@ data class TransitionEnvelope(
     val alpha: Float = 1f,
     val scaleMul: Float = 1f,
     val dx: Float = 0f,
-    val dy: Float = 0f
+    val dy: Float = 0f,
+    val dRot: Float = 0f
 )
 
 fun overlayTransitionEnvelope(clip: Clip, localMs: Long, remMs: Long): TransitionEnvelope {
@@ -90,7 +92,41 @@ fun overlayTransitionEnvelope(clip: Clip, localMs: Long, remMs: Long): Transitio
             "glitch" -> { alpha *= if (p < 0.5f) p * 1.4f else p; dx -= if (p < 0.4f) 0.04f else 0f }
         }
     }
-    return TransitionEnvelope(alpha = alpha.coerceIn(0f, 1f), scaleMul = scaleMul, dx = dx, dy = dy)
+    var dRot = 0f
+    val animId = clip.anim.lowercase().trim()
+    if (animId.isNotEmpty() && animId != "none") {
+        val dur = clip.durationMs.coerceAtLeast(200L).toFloat()
+        val entryDur = (dur * 0.35f).coerceIn(180f, 900f)
+        val p = (localMs / entryDur).coerceIn(0f, 1f)
+        val easeOut = 1f - (1f - p) * (1f - p) * (1f - p)
+        val u = (localMs / dur).coerceIn(0f, 1f)
+        when (animId) {
+            "fade" -> alpha *= easeOut
+            "pop" -> {
+                alpha *= p.coerceIn(0f, 1f)
+                val overshoot = if (p < 0.7f) (p / 0.7f) * 1.15f else 1.15f - ((p - 0.7f) / 0.3f) * 0.15f
+                scaleMul *= overshoot.coerceAtLeast(0.1f)
+            }
+            "slide-up" -> { alpha *= easeOut; dy += (1f - easeOut) * 0.18f }
+            "slide-down" -> { alpha *= easeOut; dy -= (1f - easeOut) * 0.18f }
+            "slide-left" -> { alpha *= easeOut; dx += (1f - easeOut) * 0.22f }
+            "slide-right" -> { alpha *= easeOut; dx -= (1f - easeOut) * 0.22f }
+            "zoom-in" -> { alpha *= easeOut; scaleMul *= 0.65f + 0.35f * easeOut }
+            "zoom-out" -> { alpha *= easeOut; scaleMul *= 1.35f - 0.35f * easeOut }
+            "spin" -> { alpha *= easeOut; scaleMul *= 0.6f + 0.4f * easeOut; dRot += (1f - easeOut) * -180f }
+            "bounce" -> {
+                alpha *= easeOut
+                dy -= abs(sin(p * PI.toFloat() * 2.5f)) * (1f - p) * 0.14f
+            }
+            "pulse" -> scaleMul *= 1f + sin(u * PI.toFloat() * 4f) * 0.08f
+            "tilt-in" -> { alpha *= easeOut; dRot += (1f - easeOut) * 18f; scaleMul *= 0.85f + 0.15f * easeOut }
+            "glitch" -> if (p < 0.55f) {
+                dx += if ((localMs / 45L) % 2L == 0L) 0.03f else -0.03f
+                alpha *= if ((localMs / 60L) % 2L == 0L) 0.75f else 1f
+            }
+        }
+    }
+    return TransitionEnvelope(alpha = alpha.coerceIn(0f, 1f), scaleMul = scaleMul, dx = dx, dy = dy, dRot = dRot)
 }
 
 @OptIn(UnstableApi::class)
@@ -266,7 +302,7 @@ object EffectsFactory {
                 )
                 .setOverlayFrameAnchor(0f, 0f)
                 .setScale(sx, sy)
-                .setRotationDegrees(-xf.rotation)
+                .setRotationDegrees(-(xf.rotation + env.dRot))
                 .build()
         }
     }
