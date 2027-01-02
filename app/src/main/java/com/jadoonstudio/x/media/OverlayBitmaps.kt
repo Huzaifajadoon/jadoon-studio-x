@@ -58,7 +58,13 @@ object OverlayBitmaps {
             val file = java.io.File(family.removePrefix("file:"))
             if (file.exists()) {
                 val tf = runCatching { Typeface.createFromFile(file) }.getOrNull()
-                if (tf != null) return Typeface.create(tf, style)
+                               if (tf != null) {
+                    return if (android.os.Build.VERSION.SDK_INT >= 28) {
+                        Typeface.create(tf, weight.coerceIn(100, 900), italic)
+                    } else {
+                        Typeface.create(tf, style)
+                    }
+                }
             }
         }
         val f = family.lowercase().trim()
@@ -151,6 +157,7 @@ object OverlayBitmaps {
 
         val masked = applyMask(bmp, clip.mask, clip.maskFeather * scale, cornerPx)
         cache.put(key, masked)
+        if (masked !== bmp) bmp.recycle()
         return masked
     }
 
