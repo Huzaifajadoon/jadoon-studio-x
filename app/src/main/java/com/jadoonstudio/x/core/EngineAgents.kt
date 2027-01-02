@@ -59,7 +59,7 @@ internal fun Engine.agentMiscCmd(verb: String, p: Parsed): CmdResult {
             if (caps.isEmpty()) return err("no caption clips")
             mutate { pr ->
                 pr.copy(clips = pr.clips.map { c ->
-                        if (c.isCaption || c.name.startsWith("Caption")) c.copy(
+                        if (c.isCaption) c.copy(
                         textColorHex = p.str("color", c.textColorHex),
                         fontSizeSp = p.f("size", c.fontSizeSp),
                         bold = p.b("bold", c.bold),
@@ -70,7 +70,7 @@ internal fun Engine.agentMiscCmd(verb: String, p: Parsed): CmdResult {
             return ok("Styled ${caps.size} captions")
         }
 
-        "export.video" -> { host.exportVideo(p.i("height", 1080), p.i("fps", 30)); return ok("Export started") }
+        "export.video" -> { host.exportVideo(p.i("height", 1080), p.i("fps", proj.fps)); return ok("Export started") }
         "export.srt" -> { host.exportSrt(); return ok("SRT export started") }
         "export.frame" -> { host.exportFrame(p.l("ms", state.playheadMs)); return ok("Frame export started") }
         "export.meta" -> { host.exportMeta(); return ok("Metadata export started") }
