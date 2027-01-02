@@ -48,15 +48,9 @@ object AutoCaptions {
         val body = clean.mapIndexed { i, text ->
             val start = i * perLineMs
             val end = start + perLineMs
-            "${fmtSrt(start).replace(',', '.')} --> ${fmtSrt(end).replace(',', '.')}
-$text"
-        }.joinToString("
-
-")
-        return "WEBVTT
-
-$body
-"
+            "${fmtSrt(start).replace(',', '.')} --> ${fmtSrt(end).replace(',', '.')}\n$text"
+        }.joinToString("\n\n")
+        return "WEBVTT\n\n$body\n"
     }
 
     /** Splits caption lines into evenly timed word-level SRT cues for kinetic captions. */
@@ -65,22 +59,18 @@ $body
         val blocks = mutableListOf<String>()
         var idx = 1
         cleanLines.forEachIndexed { lineIdx, line ->
-            val words = line.split(Regex("\s+")).filter { it.isNotBlank() }
+            val words = line.split(Regex("\\s+")).filter { it.isNotBlank() }
             if (words.isEmpty()) return@forEachIndexed
             val lineStart = lineIdx * perLineMs
             val wordDur = (perLineMs / words.size).coerceAtLeast(180L)
             words.forEachIndexed { wi, word ->
                 val ws = lineStart + wi * wordDur
                 val we = if (wi == words.lastIndex) lineStart + perLineMs else ws + wordDur
-                blocks.add("$idx
-${fmtSrt(ws)} --> ${fmtSrt(we)}
-$word
-")
+                blocks.add("$idx\n${fmtSrt(ws)} --> ${fmtSrt(we)}\n$word\n")
                 idx++
             }
         }
-        return blocks.joinToString("
-")
+        return blocks.joinToString("\n")
     }
 
     /** Formats timeline markers (timeMs, label) as YouTube chapters starting at 00:00. */
@@ -89,8 +79,7 @@ $word
         if (sorted.isEmpty() || sorted.first().first > 0L) {
             sorted.add(0, 0L to "Intro")
         }
-        return sorted.joinToString("
-") { (ms, label) ->
+        return sorted.joinToString("\n") { (ms, label) ->
             val totalSec = ms / 1000L
             val h = totalSec / 3600L
             val m = (totalSec % 3600L) / 60L

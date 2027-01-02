@@ -426,8 +426,7 @@ internal fun Engine.extraProCmd(verb: String, p: Parsed): CmdResult? {
             if (sorted.isEmpty() || sorted.first().timeMs > 0L) {
                 sorted.add(0, TimelineMarker(timeMs = 0L, label = "Intro"))
             }
-            val out = sorted.joinToString("
-") { m ->
+            val out = sorted.joinToString("\n") { m ->
                 val sec = m.timeMs / 1000L
                 val h = sec / 3600L
                 val min = (sec % 3600L) / 60L
