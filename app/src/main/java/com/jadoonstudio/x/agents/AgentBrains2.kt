@@ -56,7 +56,7 @@ internal fun localBrain2(role: String, intent: String, p: Project, sel: String?)
         }
         "scout" -> {
             val out = mutableListOf<String>()
-                if (p.clips.none { it.isCaption || it.name.startsWith("Caption") }) {
+                if (p.clips.none { it.isCaption }) {
                 out.add("captions.script text=\"Hook: why this matters\\nThe key moment\\nWhat to do next\\nFollow for more\"")
                 out.add("captions.style size=24 bold=true bg=#000000")
             }
