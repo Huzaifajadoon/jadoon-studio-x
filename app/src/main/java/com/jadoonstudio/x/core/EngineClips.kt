@@ -84,7 +84,7 @@ internal fun Engine.clipCmd(verb: String, p: Parsed): CmdResult {
         }
         "clip.speed" -> {
             val c = needClip(p)
-            val v = p.f("v", 1f).coerceIn(0.25f, 4f)
+            val v = p.f("v", 1f).coerceIn(0.1f, 8f)
             mutateClip(c.id) { it.copy(speed = v) }
             return ok("Speed ${v}x")
         }
