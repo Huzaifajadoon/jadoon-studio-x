@@ -2,6 +2,7 @@ package com.jadoonstudio.x.media
 
 import android.content.Context
 import android.net.Uri
+import android.os.StatFs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -27,6 +28,8 @@ object UrlImporter {
     val state: StateFlow<State> = _state
     private val cancelFlag = AtomicBoolean(false)
 
+    const val MAX_DOWNLOAD_BYTES = 500L * 1024L * 1024L
+    const val MIN_FREE_STORAGE_BYTES = 50L * 1024L * 1024L
     private val allowedExt = setOf("mp4", "webm", "mov", "m4v", "mp3", "m4a", "wav", "aac", "ogg")
     private val blockedHosts = listOf(
         "youtube.com", "youtu.be", "tiktok.com", "instagram.com",
@@ -97,6 +100,9 @@ object UrlImporter {
             outFile = file
 
             val total = conn.contentLengthLong
+            if (total > MAX_DOWNLOAD_BYTES) return fail("File exceeds maximum allowed download size (500 MB)")
+            val freeBytes = runCatching { StatFs(dir.absolutePath).availableBytes }.getOrDefault(Long.MAX_VALUE)
+            if (freeBytes < MIN_FREE_STORAGE_BYTES || (total > 0L && freeBytes - total < MIN_FREE_STORAGE_BYTES)) return fail("Not enough free storage space")
             var readTotal = 0L
             val buf = ByteArray(16 * 1024)
             conn.inputStream.use { input ->
@@ -109,8 +115,9 @@ object UrlImporter {
                         }
                         val n = input.read(buf)
                         if (n <= 0) break
-                        output.write(buf, 0, n)
                         readTotal += n
+                        if (readTotal > MAX_DOWNLOAD_BYTES) { file.delete(); return fail("Download exceeded 500 MB limit") }
+                        output.write(buf, 0, n)
                         val prog = if (total > 0L) (readTotal.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
                         _state.value = State.Running(prog, readTotal, total)
                     }
