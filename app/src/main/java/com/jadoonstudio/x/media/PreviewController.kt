@@ -80,6 +80,7 @@ class PreviewController(
     private var videoClipId: String? = null
     private var videoFxKey = ""
     private var videoSpeed = 1f
+    private var prefetchedClipId: String? = null
 
     init {
         videoPlayer.playWhenReady = false
@@ -157,7 +158,20 @@ class PreviewController(
                 videoPlayer.playbackParameters = PlaybackParameters(active.speed)
                 videoSpeed = active.speed
             }
-            if (abs(videoPlayer.currentPosition - sourceMs) > 150) videoPlayer.seekTo(sourceMs)
+            val driftThresholdMs = if (state.playing) 180L else 60L
+            if (abs(videoPlayer.currentPosition - sourceMs) > driftThresholdMs) videoPlayer.seekTo(sourceMs)
+        }
+        // Warm up the next visible video clip's URI on IO when approaching a cut
+        if (active.endMs - ms in 1L..1500L) {
+            val next = state.project.videoSequence()
+                .firstOrNull { it.startMs >= active.endMs && it.uri != null && visible(state, it.trackId) }
+            if (next != null && next.id != prefetchedClipId) {
+                prefetchedClipId = next.id
+                val nextUri = next.uri!!
+                scope.launch(Dispatchers.IO) {
+                    runCatching { MediaProbe.uri(nextUri) }
+                }
+            }
         }
         // Live audio DSP + envelope on video clip itself
         videoAudioDsp.updateFrom(active)

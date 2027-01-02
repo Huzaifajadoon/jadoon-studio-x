@@ -48,8 +48,81 @@ class Engine(internal val host: EngineHost) {
     var state = EditorState()
         private set
 
-    private val undoStack = ArrayDeque<EditorState>()
-    private val redoStack = ArrayDeque<EditorState>()
+    private data class ProjectScalars(
+        val id: String,
+        val name: String,
+        val ratioW: Int,
+        val ratioH: Int,
+        val fps: Int,
+        val bgHex: String,
+        val snapEnabled: Boolean,
+        val createdAt: Long
+    )
+
+    private data class HistoryDelta(
+        val playheadMs: Long,
+        val selectedClipId: String?,
+        val addedClipIds: Set<String>,
+        val prevClips: List<Clip>,
+        val prevTracks: List<Track>?,
+        val prevMarkers: List<TimelineMarker>?,
+        val prevMeta: Map<String, String>?,
+        val prevScalars: ProjectScalars?
+    ) {
+        fun applyTo(current: EditorState): EditorState {
+            var p = current.project
+            if (addedClipIds.isNotEmpty() || prevClips.isNotEmpty()) {
+                val restoreMap = prevClips.associateBy { it.id }
+                val kept = p.clips.filterNot { it.id in addedClipIds }.map { restoreMap[it.id] ?: it }
+                val existingIds = kept.map { it.id }.toSet()
+                val readded = prevClips.filter { it.id !in existingIds }
+                p = p.copy(clips = kept + readded)
+            }
+            if (prevTracks != null) p = p.copy(tracks = prevTracks)
+            if (prevMarkers != null) p = p.copy(markers = prevMarkers)
+            if (prevMeta != null) p = p.copy(meta = prevMeta)
+            if (prevScalars != null) {
+                p = p.copy(
+                    id = prevScalars.id,
+                    name = prevScalars.name,
+                    ratioW = prevScalars.ratioW,
+                    ratioH = prevScalars.ratioH,
+                    fps = prevScalars.fps,
+                    bgHex = prevScalars.bgHex,
+                    snapEnabled = prevScalars.snapEnabled,
+                    createdAt = prevScalars.createdAt
+                )
+            }
+            return current.copy(project = p, playheadMs = playheadMs, selectedClipId = selectedClipId)
+        }
+    }
+
+    private fun buildDelta(before: EditorState, after: EditorState): HistoryDelta {
+        val bp = before.project
+        val ap = after.project
+        val beforeById = bp.clips.associateBy { it.id }
+        val afterById = ap.clips.associateBy { it.id }
+        val addedIds = afterById.keys - beforeById.keys
+        val prevClips = bp.clips.filter { c ->
+            val ac = afterById[c.id]
+            ac == null || ac != c
+        }
+        val bScalars = ProjectScalars(bp.id, bp.name, bp.ratioW, bp.ratioH, bp.fps, bp.bgHex, bp.snapEnabled, bp.createdAt)
+        val aScalars = ProjectScalars(ap.id, ap.name, ap.ratioW, ap.ratioH, ap.fps, ap.bgHex, ap.snapEnabled, ap.createdAt)
+        return HistoryDelta(
+            playheadMs = before.playheadMs,
+            selectedClipId = before.selectedClipId,
+            addedClipIds = addedIds,
+            prevClips = prevClips,
+            prevTracks = if (bp.tracks != ap.tracks) bp.tracks else null,
+            prevMarkers = if (bp.markers != ap.markers) bp.markers else null,
+            prevMeta = if (bp.meta != ap.meta) bp.meta else null,
+            prevScalars = if (bScalars != aScalars) bScalars else null
+        )
+    }
+
+    private val undoStack = ArrayDeque<HistoryDelta>()
+    private val redoStack = ArrayDeque<HistoryDelta>()
     private val listeners = mutableListOf<(EditorState) -> Unit>()
 
     var recordingName: String? = null
@@ -97,19 +170,22 @@ class Engine(internal val host: EngineHost) {
         if (batchDepth == 0) {
             val before = batchBefore
             batchBefore = null
-            if (before != null && before.project != state.project) pushUndo(before)
+            if (before != null && before.project != state.project) pushUndo(before, state)
         }
     }
 
-    private fun pushUndo(snapshot: EditorState) {
-        undoStack.addLast(snapshot)
+    private fun pushUndo(before: EditorState, after: EditorState) {
+        if (before.project == after.project) return
+        undoStack.addLast(buildDelta(before, after))
         if (undoStack.size > 120) undoStack.removeFirst()
         redoStack.clear()
     }
 
     internal fun mutate(reducer: (Project) -> Project) {
-        if (batchDepth == 0) pushUndo(state)
-        state = state.copy(project = reducer(state.project))
+        val before = state
+        val after = before.copy(project = reducer(before.project))
+        if (batchDepth == 0) pushUndo(before, after)
+        state = after
         emit()
     }
 
@@ -186,13 +262,19 @@ class Engine(internal val host: EngineHost) {
             "pause" -> { host.setPlaying(false); return ok("Paused") }
             "toggle" -> { host.setPlaying(!state.playing); return ok(if (state.playing) "Paused" else "Playing") }
             "undo" -> {
-                val s = undoStack.removeLastOrNull() ?: return err("nothing to undo")
-                redoStack.addLast(state); state = s; emit(); host.requestSeek(s.playheadMs)
+                val delta = undoStack.removeLastOrNull() ?: return err("nothing to undo")
+                val before = state
+                val after = delta.applyTo(before)
+                redoStack.addLast(buildDelta(before, after))
+                state = after; emit(); host.requestSeek(after.playheadMs)
                 return ok("Undo")
             }
             "redo" -> {
-                val s = redoStack.removeLastOrNull() ?: return err("nothing to redo")
-                undoStack.addLast(state); state = s; emit(); host.requestSeek(s.playheadMs)
+                val delta = redoStack.removeLastOrNull() ?: return err("nothing to redo")
+                val before = state
+                val after = delta.applyTo(before)
+                undoStack.addLast(buildDelta(before, after))
+                state = after; emit(); host.requestSeek(after.playheadMs)
                 return ok("Redo")
             }
             "macro.record" -> {
