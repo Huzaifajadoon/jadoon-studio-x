@@ -49,3 +49,23 @@ GitHub Actions (`.github/workflows/build-apk.yml`) runs `:app:testDebugUnitTest`
 - Open the **Command Palette** (`Ctrl+K` / terminal icon) to search all **108 commands** or switch to natural-language mode.
 - Common commands: `project.new`, `project.ratio ratio=9:16`, `clip.add kind=text text="Title" dur=3000`, `clip.split at=2000`, `clip.split_all`, `clip.trim_left`, `clip.layer_up`/`clip.layer_down`, `audio.preset`, `audio.isolate mode=voice`, `audio.eq`, `audio.duck`, `audio.normalize`, `sfx.add preset=whoosh-tight`, `marker.add`, `timeline.snap on=true`, `timeline.beats bpm=120`.
 - See [ROADMAP.md](ROADMAP.md) for upcoming parity features.
+
+## Build and test the debug APK
+
+After opening the project in Android Studio and completing Gradle sync, run this from the repository root:
+
+```bash
+./build-debug.sh
+```
+
+The script runs the unit-test task and builds the debug APK. Output:
+
+`app/build/outputs/apk/debug/app-debug.apk`
+
+On Windows PowerShell, run the equivalent Gradle tasks from the project root:
+
+```powershell
+gradle --no-daemon clean testDebugUnitTest assembleDebug
+```
+
+If `gradle` is not on PATH, use the Gradle wrapper generated/configured by Android Studio (`.\\gradlew.bat --no-daemon clean testDebugUnitTest assembleDebug`).
