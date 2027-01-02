@@ -1,6 +1,6 @@
 # Jadoon Studio X
 
-Pure native Android video editor built with **Kotlin**, **Jetpack Compose**, **Material 3**, and **Media3 1.5.1** (`compileSdk`/`targetSdk 35`, `minSdk 26`, JVM 17, zero WebView).
+Pure native Android video editor built with **Kotlin**, **Jetpack Compose**, **Material 3**, and **Media3 1.6.1** (`compileSdk`/`targetSdk 35`, `minSdk 26`, JVM 17, zero WebView).
 
 ## Architecture
 
