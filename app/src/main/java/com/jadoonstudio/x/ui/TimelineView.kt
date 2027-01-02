@@ -10,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -256,6 +257,7 @@ fun TimelineView(vm: StudioViewModel, modifier: Modifier = Modifier) {
                             ClipBlock(
                                 vm = vm,
                                 clip = clip,
+                                trackIds = project.tracks.map { it.id },
                                 pxPerMs = pxPerMs,
                                 locked = track.locked,
                                 selected = state.selectedClipId == clip.id,
@@ -299,6 +301,7 @@ private fun findSnapMs(candidateMs: Long, targets: List<Long>, thresholdMs: Long
 private fun ClipBlock(
     vm: StudioViewModel,
     clip: Clip,
+    trackIds: List<String>,
     pxPerMs: Float,
     locked: Boolean,
     selected: Boolean,
@@ -311,6 +314,9 @@ private fun ClipBlock(
     var menu by remember { mutableStateOf(false) }
     var dragStart by remember { mutableStateOf(0L) }
     var dragTotal by remember { mutableStateOf(0f) }
+    var dragTotalY by remember { mutableStateOf(0f) }
+    var startTrackIdx by remember { mutableStateOf(0) }
+    val trackHeightPx = TRACK_H.value * density
     var srcStart by remember { mutableStateOf(0L) }
     var srcDur by remember { mutableStateOf(0L) }
     var origDur by remember { mutableStateOf(0L) }
@@ -331,17 +337,21 @@ private fun ClipBlock(
             }
             .pointerInput(clip.id, pxPerMs, locked) {
                 if (locked) return@pointerInput
-                detectHorizontalDragGestures(
+                detectDragGestures(
                     onDragStart = {
                         vm.execute("clip.select id=${clip.id}")
                         vm.engine.beginBatch()
                         dragStart = clip.startMs
                         dragTotal = 0f
+                        dragTotalY = 0f
+                        startTrackIdx = trackIds.indexOf(clip.trackId).coerceAtLeast(0)
                     },
                     onDragEnd = { onSnapGuide(null); vm.engine.endBatch() },
                     onDragCancel = { onSnapGuide(null); vm.engine.endBatch() }
-                ) { _, amount ->
-                    dragTotal += amount
+                ) { change, dragAmount ->
+                    change.consume()
+                    dragTotal += dragAmount.x
+                    dragTotalY += dragAmount.y
                     var newStart = (dragStart + (dragTotal / pxPerMs).roundToLong()).coerceAtLeast(0L)
                     if (snapEnabled && snapTargets.isNotEmpty()) {
                         val thresholdMs = (12f / pxPerMs).roundToLong().coerceIn(80L, 400L)
@@ -355,7 +365,9 @@ private fun ClipBlock(
                     } else {
                         onSnapGuide(null)
                     }
-                    vm.execute("clip.move id=${clip.id} start=$newStart")
+                    val trackDelta = if (trackHeightPx > 0f) (dragTotalY / trackHeightPx).toInt() else 0
+                    val targetTrack = trackIds.getOrNull((startTrackIdx + trackDelta).coerceIn(0, (trackIds.size - 1).coerceAtLeast(0))) ?: clip.trackId
+                    vm.execute("clip.move id=${clip.id} start=$newStart track=$targetTrack")
                 }
             }
     ) {
@@ -431,15 +443,42 @@ private fun ClipBlock(
         if (clip.kfs.isNotEmpty()) {
             val clipWdp = (clip.durationMs * pxPerMs / density).coerceAtLeast(14f)
             clip.kfs.forEach { kf ->
+                var kfDragX by remember(clip.id, kf.timeSec) { mutableStateOf(0f) }
+                var kfOrigMs by remember(clip.id, kf.timeSec) { mutableStateOf((kf.timeSec * 1000f).roundToLong()) }
                 val xDp = ((kf.timeSec * 1000f * pxPerMs / density) - 3.5f).coerceIn(0f, (clipWdp - 7f).coerceAtLeast(0f))
                 Box(
                     Modifier
                         .align(Alignment.BottomStart)
                         .offset(x = xDp.dp, y = (-4).dp)
-                        .size(7.dp)
+                        .size(10.dp)
                         .rotate(45f)
                         .background(Color.Yellow)
-                        .border(1.dp, Color.Black.copy(alpha = 0.6f))
+                        .border(1.dp, Color.Black.copy(alpha = 0.7f))
+                        .pointerInput(clip.id, kf.timeSec, pxPerMs, locked) {
+                            if (locked) return@pointerInput
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    vm.engine.beginBatch()
+                                    kfDragX = 0f
+                                    kfOrigMs = (kf.timeSec * 1000f).roundToLong()
+                                },
+                                onDragEnd = {
+                                    val newMs = (kfOrigMs + (kfDragX / pxPerMs).roundToLong()).coerceIn(0L, clip.durationMs)
+                                    vm.executeBatch(
+                                        listOf(
+                                            "kf.remove id=${clip.id} at=$kfOrigMs",
+                                            "kf.add id=${clip.id} at=$newMs x=${kf.x} y=${kf.y} scale=${kf.scale} rot=${kf.rotation} opacity=${kf.opacity}"
+                                        ),
+                                        "retime-kf"
+                                    )
+                                    vm.engine.endBatch()
+                                },
+                                onDragCancel = { vm.engine.endBatch() }
+                            ) { change, dragAmount ->
+                                change.consume()
+                                kfDragX += dragAmount
+                            }
+                        }
                 )
             }
         }
