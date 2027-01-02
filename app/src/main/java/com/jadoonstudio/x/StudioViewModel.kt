@@ -103,7 +103,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
         engine.addListener { s ->
             _editorState.value = s
             preview.refresh()
-                        autosaveJob?.cancel()
+            autosaveJob?.cancel()
             autosaveJob = viewModelScope.launch {
                 kotlinx.coroutines.delay(3000L)
                 withContext(Dispatchers.IO) {
@@ -112,7 +112,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
                 refreshProjects()
             }
         }
-
+        
         XApp.attach(externalBridge)
     }
 
@@ -262,6 +262,15 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
         }
     }
 
+        fun flushAutosave() {
+        autosaveJob?.cancel()
+        autosaveJob = null
+        val snapshot = engine.state.project
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { projectStore.save(snapshot) }
+        }
+    }
+
     fun refreshProjects() {
         _projectList.value = projectStore.list()
     }
@@ -309,7 +318,7 @@ class StudioViewModel(app: Application) : AndroidViewModel(app), EngineHost {
     override fun exportSrt() {
         viewModelScope.launch {
             val cues = engine.state.project.clips
-                .filter { (it.isCaption || it.name.startsWith("Caption")) && it.text.isNotBlank() }
+                .filter { it.isCaption && it.text.isNotBlank() }
                 .sortedBy { it.startMs }
                 .mapIndexed { i, c -> Cue(i + 1, c.startMs, c.endMs, c.text) }
             if (cues.isEmpty()) { notify("No captions to export — add captions first"); return@launch }
